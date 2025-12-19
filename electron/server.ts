@@ -2757,7 +2757,9 @@ export class APIServer {
                 }
             }
 
-            res.json(thread);
+            // Extract images to HTTP URLs to reduce response size
+            const messagesWithExtractedImages = thread.messages.map(m => this.extractAndPersistImages(m));
+            res.json({ ...thread, messages: messagesWithExtractedImages });
         } catch (error) {
             console.error('Error getting thread:', error);
             res.status(500).json({ error: 'Failed to get thread' });
@@ -3714,7 +3716,8 @@ Do NOT include any explanation, just output the title directly.`,
                         const updatedMessage = { ...lastMessage.message, parts: updatedParts };
                         const result = databaseService.updateMessageContent(lastMessage.id, updatedMessage as any);
                         if (result) {
-                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(result));
+                            const resultForBroadcast = this.extractAndPersistImages(result);
+                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(resultForBroadcast));
                         }
                     }
                 }
@@ -5178,7 +5181,8 @@ MEMORY RETRIEVAL - You have access to a persistent memory system containing valu
                         },
                     });
                     if (updated) {
-                        this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updated));
+                        const updatedForBroadcast = this.extractAndPersistImages(updated);
+                        this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updatedForBroadcast));
                     }
                 }
 
@@ -5199,7 +5203,8 @@ MEMORY RETRIEVAL - You have access to a persistent memory system containing valu
                 if (Object.keys(metadataUpdates).length > 0) {
                     const updatedMessage = databaseService.updateMessageMetadata(messageStorageId, metadataUpdates);
                     if (updatedMessage) {
-                        this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updatedMessage));
+                        const updatedMessageForBroadcast = this.extractAndPersistImages(updatedMessage);
+                        this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updatedMessageForBroadcast));
                     }
                 }
 
@@ -5262,7 +5267,8 @@ MEMORY RETRIEVAL - You have access to a persistent memory system containing valu
 
                         const updatedAssistantMsg = databaseService.updateMessageMetadata(messageStorageId, metadataUpdate);
                         if (updatedAssistantMsg) {
-                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updatedAssistantMsg));
+                            const updatedAssistantMsgForBroadcast = this.extractAndPersistImages(updatedAssistantMsg);
+                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(updatedAssistantMsgForBroadcast));
                         }
                     })
                     .catch(err => {
@@ -5285,7 +5291,8 @@ MEMORY RETRIEVAL - You have access to a persistent memory system containing valu
                         const updatedFinalMessage = { ...finalMessage.message, parts: finalParts };
                         const result = databaseService.updateMessageContent(messageStorageId, updatedFinalMessage as UIMessage);
                         if (result) {
-                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(result));
+                            const resultForBroadcast = this.extractAndPersistImages(result);
+                            this.broadcastThreadSync('message_updated', this.enrichMessageForBroadcast(resultForBroadcast));
                         }
                     }
                 }
