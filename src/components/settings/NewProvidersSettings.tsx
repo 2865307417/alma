@@ -1413,6 +1413,12 @@ export function NewProvidersSettings() {
                                                                             <p className="text-xs text-muted-foreground -mt-1">
                                                                                 Map Claude model tiers to {linkedProvider.name} models
                                                                             </p>
+                                                                            {linkedProvider.type === 'aihubmix' && (
+                                                                                <p className="text-xs text-amber-600 -mt-1">
+                                                                                    Note: Use Claude model names (e.g., claude-sonnet-4-20250514) as Claude Code
+                                                                                    uses the Anthropic API.
+                                                                                </p>
+                                                                            )}
                                                                             <div className="grid grid-cols-2 gap-3">
                                                                                 <div>
                                                                                     <label className="block text-xs text-muted-foreground mb-1">
@@ -2323,6 +2329,12 @@ export function NewProvidersSettings() {
                                                                 <p className="text-xs text-muted-foreground -mt-1">
                                                                     Map Claude model tiers to {linkedProvider.name} models
                                                                 </p>
+                                                                {linkedProvider.type === 'aihubmix' && (
+                                                                    <p className="text-xs text-amber-600 -mt-1">
+                                                                        Note: Use Claude model names (e.g., claude-sonnet-4-20250514) as Claude Code uses the
+                                                                        Anthropic API.
+                                                                    </p>
+                                                                )}
                                                                 <div className="grid grid-cols-2 gap-3">
                                                                     <div>
                                                                         <label className="block text-xs text-muted-foreground mb-1">Default Model</label>

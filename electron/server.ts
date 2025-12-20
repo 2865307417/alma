@@ -2338,6 +2338,13 @@ export class APIServer {
                                         };
                                         break;
                                     }
+                                    case 'aihubmix':
+                                        // AiHubMix uses OpenAI-compatible API for model listing
+                                        modelsApiURL = (linkedProvider.baseURL || 'https://aihubmix.com/v1') + '/models';
+                                        headers = {
+                                            Authorization: `Bearer ${linkedProvider.apiKey}`,
+                                        };
+                                        break;
                                     default:
                                         modelsApiURL = (linkedProvider.baseURL || 'https://api.anthropic.com') + '/v1/models';
                                         headers = {
@@ -2800,7 +2807,7 @@ export class APIServer {
                                 }
                                 case 'aihubmix':
                                     // AiHubMix's Anthropic-compatible endpoint
-                                    baseURL = 'https://aihubmix.com/anthropic';
+                                    baseURL = 'https://aihubmix.com';
                                     break;
                                 default:
                                     baseURL = linkedProvider.baseURL || 'https://api.anthropic.com';
