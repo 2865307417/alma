@@ -123,6 +123,7 @@ const inputContentSchema = z.array(
 );
 
 export const createResponseParamsSchema = z.object({
+    include: z.array(z.string()).optional(),
     input: z.union([
         z.string(),
         z.array(
@@ -173,6 +174,12 @@ export const createResponseParamsSchema = z.object({
                     id: z.string().optional(),
                     status: z.enum(['in_progress', 'completed', 'incomplete']).optional(),
                 }),
+                // Catch-all for other input types (item_reference, reasoning, etc.)
+                z
+                    .object({
+                        type: z.string(),
+                    })
+                    .passthrough(),
             ])
         ),
     ]),
@@ -269,12 +276,25 @@ const SEQUENCE_NUMBER_PLACEHOLDER = -1;
 export async function handleResponsesApiRequest(req: Request, res: ExpressResponse, openaiBaseUrl: string, apiKey: string): Promise<void> {
     const startTime = Date.now();
     console.log(`[Responses API] Request started at ${startTime}`);
-    console.log(`[Responses API] Raw request body:`, JSON.stringify(req.body).slice(0, 1000));
+    console.log(`[Responses API] Raw request body:`, JSON.stringify(req.body).slice(0, 2000));
+    // Log each input item's type and role for debugging
+    if (Array.isArray(req.body?.input)) {
+        console.log(`[Responses API] Input items (${req.body.input.length}):`);
+        req.body.input.forEach((item: { type?: string; role?: string }, i: number) => {
+            console.log(`  [${i}] type=${item.type}, role=${item.role}`);
+        });
+    }
 
     // Validate request body
     const parseResult = createResponseParamsSchema.safeParse(req.body);
     if (!parseResult.success) {
-        console.error(`[Responses API] Validation failed:`, parseResult.error.issues);
+        console.error(`[Responses API] Validation failed:`, JSON.stringify(parseResult.error.issues, null, 2));
+        // Log more details for union errors
+        for (const issue of parseResult.error.issues) {
+            if (issue.code === 'invalid_union' && 'unionErrors' in issue) {
+                console.error(`[Responses API] Union error details at path [${issue.path.join('.')}]:`, JSON.stringify(issue.unionErrors, null, 2));
+            }
+        }
         res.status(400).json({
             error: {
                 message: 'Invalid request body',
