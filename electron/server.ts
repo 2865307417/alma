@@ -2775,6 +2775,7 @@ export class APIServer {
 
                 // Build apiProviderEnv if an external API provider is configured
                 let apiProviderEnv: ACPSessionConfig['apiProviderEnv'] | undefined;
+                let codexLinkedProviderId: string | undefined;
                 if (provider.acpApiProviderId) {
                     const linkedProvider = databaseService.getProviderById(provider.acpApiProviderId);
                     if (linkedProvider && linkedProvider.apiKey) {
@@ -2858,9 +2859,12 @@ export class APIServer {
                                 OPENAI_BASE_URL: `http://localhost:${this.port}/proxy/${linkedProvider.id}`,
                                 OPENAI_API_KEY: linkedProvider.apiKey,
                             };
+                            // Store linkedProviderId for model mapping in Responses API proxy
+                            codexLinkedProviderId = linkedProvider.id;
                             console.log(`[ACP] Using Responses API proxy for provider: ${linkedProvider.name} (${linkedProvider.type})`);
                             console.log(`[ACP] Target base URL: ${baseURL}`);
                             console.log(`[ACP] Proxy URL: http://localhost:${this.port}/proxy/${linkedProvider.id}/v1/responses`);
+                            console.log(`[ACP] Target model: ${modelId}`);
                         }
                     }
                 }
@@ -2884,6 +2888,9 @@ export class APIServer {
                     mcpServers,
                     authMethodId,
                     apiProviderEnv,
+                    // For Codex ACP: store linked provider ID and target model for Responses API proxy
+                    linkedProviderId: codexLinkedProviderId,
+                    targetModelId: codexLinkedProviderId ? modelId : undefined,
                 };
 
                 const acpProvider = await acpSessionManager.getOrCreateSession(options.threadId, provider.id, acpConfig);
@@ -3364,23 +3371,32 @@ export class APIServer {
             const requestModel = req.body?.model;
             let targetModel = requestModel;
 
-            console.log(`[Responses API] Provider models count: ${provider.models?.length || 0}`);
-
-            // Try to find a suitable model from the provider's models
-            if (provider.models && provider.models.length > 0) {
-                const enabledModels = provider.models.filter(m => m.enabled);
-                console.log(`[Responses API] Enabled models: ${enabledModels.map(m => m.id).join(', ') || '(none)'}`);
-                if (enabledModels.length > 0) {
-                    // Use the first enabled model
-                    targetModel = enabledModels[0].id;
-                    console.log(`[Responses API] Model mapping: ${requestModel} -> ${targetModel}`);
-                } else {
-                    // No enabled models, use the first available model
-                    targetModel = provider.models[0].id;
-                    console.log(`[Responses API] No enabled models, using first available: ${requestModel} -> ${targetModel}`);
-                }
+            // First, try to get the model that user selected in the chat UI
+            // This is stored in acpSessionManager when the Codex ACP session is created
+            const userSelectedModel = acpSessionManager.getTargetModelForLinkedProvider(providerId);
+            if (userSelectedModel) {
+                targetModel = userSelectedModel;
+                console.log(`[Responses API] Using user-selected model: ${requestModel} -> ${targetModel}`);
             } else {
-                console.log(`[Responses API] No models configured, using request model: ${requestModel}`);
+                // Fallback: try to find a suitable model from the provider's models
+                console.log(`[Responses API] No user-selected model found, checking provider models`);
+                console.log(`[Responses API] Provider models count: ${provider.models?.length || 0}`);
+
+                if (provider.models && provider.models.length > 0) {
+                    const enabledModels = provider.models.filter(m => m.enabled);
+                    console.log(`[Responses API] Enabled models: ${enabledModels.map(m => m.id).join(', ') || '(none)'}`);
+                    if (enabledModels.length > 0) {
+                        // Use the first enabled model
+                        targetModel = enabledModels[0].id;
+                        console.log(`[Responses API] Model mapping: ${requestModel} -> ${targetModel}`);
+                    } else {
+                        // No enabled models, use the first available model
+                        targetModel = provider.models[0].id;
+                        console.log(`[Responses API] No enabled models, using first available: ${requestModel} -> ${targetModel}`);
+                    }
+                } else {
+                    console.log(`[Responses API] No models configured, using request model: ${requestModel}`);
+                }
             }
 
             // Override the model in the request body

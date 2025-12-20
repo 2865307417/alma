@@ -57,6 +57,9 @@ export interface ACPSessionConfig {
         OPENAI_BASE_URL?: string;
         OPENAI_API_KEY?: string;
     };
+    // For Codex ACP: the linked provider ID and target model selected by user
+    linkedProviderId?: string;
+    targetModelId?: string;
 }
 
 interface ACPSession {
@@ -120,6 +123,8 @@ function convertMcpServersToACPFormat(mcpServers: MCPServer[]): ACPMcpServer[] {
 class ACPSessionManager {
     private sessions: Map<string, ACPSession> = new Map();
     private commandUpdateListeners: Map<string, Set<(commands: ACPAvailableCommand[]) => void>> = new Map();
+    // Map from linkedProviderId to targetModelId (for Codex ACP Responses API proxy)
+    private linkedProviderModelMap: Map<string, string> = new Map();
 
     /**
      * Generate a unique session key from threadId and providerId
@@ -344,6 +349,12 @@ class ACPSessionManager {
 
         this.sessions.set(sessionKey, session);
 
+        // Store linkedProviderId -> targetModelId mapping for Codex ACP Responses API proxy
+        if (config.linkedProviderId && config.targetModelId) {
+            this.linkedProviderModelMap.set(config.linkedProviderId, config.targetModelId);
+            console.log(`[ACP] Stored model mapping: ${config.linkedProviderId} -> ${config.targetModelId}`);
+        }
+
         // Note: setupSessionUpdateHandler() must be called AFTER initSession() is called
         // from server.ts, as the internal client is only available after connection
 
@@ -497,6 +508,14 @@ class ACPSessionManager {
     getSession(threadId: string, providerId: string): ACPSession | undefined {
         const sessionKey = this.getSessionKey(threadId, providerId);
         return this.sessions.get(sessionKey);
+    }
+
+    /**
+     * Get the target model ID for a linked provider (used by Codex ACP Responses API proxy)
+     * Returns the model selected by the user in the chat UI
+     */
+    getTargetModelForLinkedProvider(linkedProviderId: string): string | undefined {
+        return this.linkedProviderModelMap.get(linkedProviderId);
     }
 }
 
