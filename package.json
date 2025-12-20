@@ -49,6 +49,7 @@
     "@aihubmix/ai-sdk-provider": "^0.0.6",
     "@fugood/node-whisper-darwin-arm64": "^1.0.11",
     "@fugood/whisper.node": "^1.0.11",
+    "@iarna/toml": "^2.2.5",
     "@lobehub/icons": "^2.45.0",
     "@mcpc-tech/acp-ai-provider": "^0.1.43",
     "@modelcontextprotocol/sdk": "^1.24.3",

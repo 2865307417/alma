@@ -36,6 +36,7 @@ import { hermesToolMiddleware } from '@ai-sdk-tool/parser';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer } from 'http';
 import net from 'net';
+import * as TOML from '@iarna/toml';
 import { databaseService, type Provider, type ThreadSearchResult } from './database-sqlite';
 import type { StoredProviderModel, ChatThreadWithMessages, ChatMessage } from './database-schema';
 import {
@@ -712,6 +713,56 @@ class StreamingDeltaTracker {
 
 // Global delta tracker instance
 const streamingDeltaTracker = new StreamingDeltaTracker();
+
+/**
+ * Update Codex CLI config.toml to use Chat Completions API
+ * This is needed when using third-party providers like Moonshot that don't support Responses API
+ */
+async function ensureCodexChatCompletionsConfig(): Promise<void> {
+    try {
+        const homeDir = process.env.HOME || process.env.USERPROFILE || '';
+        const codexConfigPath = path.join(homeDir, '.codex', 'config.toml');
+        const codexDir = path.dirname(codexConfigPath);
+
+        // Ensure .codex directory exists
+        if (!fs.existsSync(codexDir)) {
+            fs.mkdirSync(codexDir, { recursive: true });
+        }
+
+        // Read existing config or create empty object
+        let config: Record<string, any> = {};
+        if (fs.existsSync(codexConfigPath)) {
+            const content = fs.readFileSync(codexConfigPath, 'utf-8');
+            config = TOML.parse(content) as Record<string, any>;
+        }
+
+        // Ensure model_providers.openai exists with wire_api = "chat"
+        if (!config.model_providers) {
+            config.model_providers = {};
+        }
+
+        const openaiProvider = config.model_providers.openai as Record<string, any> | undefined;
+        if (!openaiProvider || openaiProvider.wire_api !== 'chat') {
+            config.model_providers.openai = {
+                // Default values
+                name: 'OpenAI',
+                base_url: 'https://api.openai.com/v1',
+                env_key: 'OPENAI_API_KEY',
+                // Preserve any existing settings
+                ...openaiProvider,
+                // Ensure wire_api is set to "chat" (this must be last to override any existing value)
+                wire_api: 'chat',
+            };
+
+            // Write updated config
+            const tomlContent = TOML.stringify(config as TOML.JsonMap);
+            fs.writeFileSync(codexConfigPath, tomlContent);
+            console.log('[Codex Config] Updated ~/.codex/config.toml to use Chat Completions API');
+        }
+    } catch (error) {
+        console.error('[Codex Config] Failed to update config.toml:', error);
+    }
+}
 
 export class APIServer {
     private app: express.Application;
@@ -2387,6 +2438,12 @@ export class APIServer {
                                     case 'azure':
                                         openaiBaseURL = linkedProvider.baseURL || '';
                                         break;
+                                    case 'moonshot':
+                                        openaiBaseURL = linkedProvider.baseURL || 'https://api.moonshot.cn/v1';
+                                        break;
+                                    case 'custom':
+                                        openaiBaseURL = linkedProvider.baseURL || '';
+                                        break;
                                     default:
                                         openaiBaseURL = linkedProvider.baseURL || 'https://api.openai.com/v1';
                                 }
@@ -2829,6 +2886,13 @@ export class APIServer {
                                 case 'azure':
                                     baseURL = linkedProvider.baseURL || '';
                                     break;
+                                case 'moonshot':
+                                    baseURL = linkedProvider.baseURL || 'https://api.moonshot.cn/v1';
+                                    break;
+                                case 'custom':
+                                    // Custom providers must have baseURL configured
+                                    baseURL = linkedProvider.baseURL || '';
+                                    break;
                                 default:
                                     baseURL = linkedProvider.baseURL || 'https://api.openai.com/v1';
                             }
@@ -2836,16 +2900,26 @@ export class APIServer {
                                 OPENAI_BASE_URL: baseURL,
                                 OPENAI_API_KEY: linkedProvider.apiKey,
                             };
+                            // Ensure Codex config uses Chat Completions API (not Responses API)
+                            // Third-party providers like Moonshot don't support Responses API
+                            await ensureCodexChatCompletionsConfig();
                             console.log(`[ACP] Using linked OpenAI-compatible provider: ${linkedProvider.name} (${linkedProvider.type})`);
                             console.log(`[ACP] OPENAI_BASE_URL: ${baseURL}`);
                         }
                     }
                 }
 
-                // Determine authMethodId based on provider type
-                // For Claude Code ACP: skip auth method - uses env vars (ANTHROPIC_AUTH_TOKEN) directly
-                // For other ACP providers: use the configured auth method
-                const authMethodId = provider.acpCommand === 'claude-code-acp' ? undefined : provider.acpAuthMethodId || undefined;
+                // Determine authMethodId based on provider type and external API configuration
+                let authMethodId: string | undefined;
+                if (apiProviderEnv) {
+                    // When using external API providers:
+                    // - Claude Code ACP: skip authMethodId (uses ANTHROPIC_AUTH_TOKEN directly via env)
+                    // - Codex ACP: set authMethodId to "openai-api-key" to use OPENAI_API_KEY env var
+                    authMethodId = provider.acpCommand === 'codex-acp' ? 'openai-api-key' : undefined;
+                } else {
+                    // Use the configured auth method
+                    authMethodId = provider.acpAuthMethodId || undefined;
+                }
 
                 const acpConfig: ACPSessionConfig = {
                     command: provider.acpCommand,

@@ -471,7 +471,7 @@ export function NewProvidersSettings() {
     );
     // Providers that support OpenAI-compatible API (can be used as API source for Codex ACP)
     const openaiCompatibleProviders = useMemo(
-        () => providers.filter(p => ['openai', 'openrouter', 'aihubmix', 'deepseek', 'azure'].includes(p.type) && p.enabled && p.apiKey),
+        () => providers.filter(p => ['openai', 'openrouter', 'aihubmix', 'deepseek', 'azure', 'moonshot', 'custom'].includes(p.type) && p.enabled && p.apiKey),
         [providers]
     );
 
