@@ -36,7 +36,7 @@ import { hermesToolMiddleware } from '@ai-sdk-tool/parser';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer } from 'http';
 import net from 'net';
-import * as TOML from '@iarna/toml';
+import { handleResponsesApiRequest } from './responses-api';
 import { databaseService, type Provider, type ThreadSearchResult } from './database-sqlite';
 import type { StoredProviderModel, ChatThreadWithMessages, ChatMessage } from './database-schema';
 import {
@@ -714,56 +714,6 @@ class StreamingDeltaTracker {
 // Global delta tracker instance
 const streamingDeltaTracker = new StreamingDeltaTracker();
 
-/**
- * Update Codex CLI config.toml to use Chat Completions API
- * This is needed when using third-party providers like Moonshot that don't support Responses API
- */
-async function ensureCodexChatCompletionsConfig(): Promise<void> {
-    try {
-        const homeDir = process.env.HOME || process.env.USERPROFILE || '';
-        const codexConfigPath = path.join(homeDir, '.codex', 'config.toml');
-        const codexDir = path.dirname(codexConfigPath);
-
-        // Ensure .codex directory exists
-        if (!fs.existsSync(codexDir)) {
-            fs.mkdirSync(codexDir, { recursive: true });
-        }
-
-        // Read existing config or create empty object
-        let config: Record<string, any> = {};
-        if (fs.existsSync(codexConfigPath)) {
-            const content = fs.readFileSync(codexConfigPath, 'utf-8');
-            config = TOML.parse(content) as Record<string, any>;
-        }
-
-        // Ensure model_providers.openai exists with wire_api = "chat"
-        if (!config.model_providers) {
-            config.model_providers = {};
-        }
-
-        const openaiProvider = config.model_providers.openai as Record<string, any> | undefined;
-        if (!openaiProvider || openaiProvider.wire_api !== 'chat') {
-            config.model_providers.openai = {
-                // Default values
-                name: 'OpenAI',
-                base_url: 'https://api.openai.com/v1',
-                env_key: 'OPENAI_API_KEY',
-                // Preserve any existing settings
-                ...openaiProvider,
-                // Ensure wire_api is set to "chat" (this must be last to override any existing value)
-                wire_api: 'chat',
-            };
-
-            // Write updated config
-            const tomlContent = TOML.stringify(config as TOML.JsonMap);
-            fs.writeFileSync(codexConfigPath, tomlContent);
-            console.log('[Codex Config] Updated ~/.codex/config.toml to use Chat Completions API');
-        }
-    } catch (error) {
-        console.error('[Codex Config] Failed to update config.toml:', error);
-    }
-}
-
 export class APIServer {
     private app: express.Application;
     private server: import('http').Server | null = null;
@@ -1053,6 +1003,11 @@ export class APIServer {
 
         // Chat completions endpoint
         this.app.post('/api/chat/completions', this.chatCompletions.bind(this));
+
+        // OpenAI Responses API proxy endpoint (converts to Chat Completions API)
+        // Path-based routing: /proxy/:providerId/v1/responses or /proxy/:providerId/responses
+        this.app.post('/proxy/:providerId/v1/responses', this.handleResponsesApi.bind(this));
+        this.app.post('/proxy/:providerId/responses', this.handleResponsesApi.bind(this));
 
         // Memory routes
         this.app.get('/api/memories', this.getMemories.bind(this));
@@ -2896,15 +2851,16 @@ export class APIServer {
                                 default:
                                     baseURL = linkedProvider.baseURL || 'https://api.openai.com/v1';
                             }
+                            // Point Codex to our local Responses API proxy
+                            // The proxy will convert Responses API → Chat Completions API
+                            // Path-based routing: /proxy/{providerId}/v1/responses
                             apiProviderEnv = {
-                                OPENAI_BASE_URL: baseURL,
+                                OPENAI_BASE_URL: `http://localhost:${this.port}/proxy/${linkedProvider.id}`,
                                 OPENAI_API_KEY: linkedProvider.apiKey,
                             };
-                            // Ensure Codex config uses Chat Completions API (not Responses API)
-                            // Third-party providers like Moonshot don't support Responses API
-                            await ensureCodexChatCompletionsConfig();
-                            console.log(`[ACP] Using linked OpenAI-compatible provider: ${linkedProvider.name} (${linkedProvider.type})`);
-                            console.log(`[ACP] OPENAI_BASE_URL: ${baseURL}`);
+                            console.log(`[ACP] Using Responses API proxy for provider: ${linkedProvider.name} (${linkedProvider.type})`);
+                            console.log(`[ACP] Target base URL: ${baseURL}`);
+                            console.log(`[ACP] Proxy URL: http://localhost:${this.port}/proxy/${linkedProvider.id}/v1/responses`);
                         }
                     }
                 }
@@ -3316,6 +3272,127 @@ export class APIServer {
             }
         } catch (error) {
             console.error('Chat completion error:', error);
+            res.status(500).json({
+                error: {
+                    message: error instanceof Error ? error.message : 'Internal server error',
+                    type: 'internal_server_error',
+                    code: 'server_error',
+                },
+            });
+        }
+    }
+
+    /**
+     * OpenAI Responses API proxy endpoint.
+     * Converts Responses API requests to Chat Completions API requests.
+     * This enables compatibility with providers that only support Chat Completions API (like Moonshot).
+     *
+     * Route: /proxy/:providerId/v1/responses
+     * - providerId: The ID of the provider to proxy to
+     * - Authorization header: Bearer <api_key> (the actual API key to use)
+     */
+    private async handleResponsesApi(req: express.Request, res: express.Response) {
+        try {
+            // Extract providerId from URL path
+            const { providerId } = req.params;
+            if (!providerId) {
+                return res.status(400).json({
+                    error: {
+                        message: 'Provider ID is required in the URL path.',
+                        type: 'invalid_request_error',
+                        code: 'missing_provider_id',
+                    },
+                });
+            }
+
+            // Look up the provider from database
+            const provider = databaseService.getProviderById(providerId);
+            if (!provider) {
+                return res.status(404).json({
+                    error: {
+                        message: `Provider not found: ${providerId}`,
+                        type: 'invalid_request_error',
+                        code: 'provider_not_found',
+                    },
+                });
+            }
+
+            // Determine base URL based on provider type
+            let baseUrl: string;
+            switch (provider.type) {
+                case 'openai':
+                    baseUrl = provider.baseURL || 'https://api.openai.com/v1';
+                    break;
+                case 'openrouter':
+                    baseUrl = provider.baseURL || 'https://openrouter.ai/api/v1';
+                    break;
+                case 'aihubmix':
+                    baseUrl = provider.baseURL || 'https://aihubmix.com/v1';
+                    break;
+                case 'deepseek':
+                    baseUrl = provider.baseURL || 'https://api.deepseek.com';
+                    break;
+                case 'azure':
+                    baseUrl = provider.baseURL || '';
+                    break;
+                case 'moonshot':
+                    baseUrl = provider.baseURL || 'https://api.moonshot.cn/v1';
+                    break;
+                case 'custom':
+                    baseUrl = provider.baseURL || '';
+                    break;
+                default:
+                    baseUrl = provider.baseURL || 'https://api.openai.com/v1';
+            }
+
+            // Extract API key from Authorization header
+            const authHeader = req.headers.authorization;
+            const apiKey = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+
+            if (!apiKey) {
+                return res.status(401).json({
+                    error: {
+                        message: 'API key is required. Provide it via Authorization header.',
+                        type: 'authentication_error',
+                        code: 'missing_api_key',
+                    },
+                });
+            }
+
+            // Model mapping: Codex uses model names like "gpt-5-codex" which need to be mapped
+            // to the actual model supported by the provider
+            const requestModel = req.body?.model;
+            let targetModel = requestModel;
+
+            console.log(`[Responses API] Provider models count: ${provider.models?.length || 0}`);
+
+            // Try to find a suitable model from the provider's models
+            if (provider.models && provider.models.length > 0) {
+                const enabledModels = provider.models.filter(m => m.enabled);
+                console.log(`[Responses API] Enabled models: ${enabledModels.map(m => m.id).join(', ') || '(none)'}`);
+                if (enabledModels.length > 0) {
+                    // Use the first enabled model
+                    targetModel = enabledModels[0].id;
+                    console.log(`[Responses API] Model mapping: ${requestModel} -> ${targetModel}`);
+                } else {
+                    // No enabled models, use the first available model
+                    targetModel = provider.models[0].id;
+                    console.log(`[Responses API] No enabled models, using first available: ${requestModel} -> ${targetModel}`);
+                }
+            } else {
+                console.log(`[Responses API] No models configured, using request model: ${requestModel}`);
+            }
+
+            // Override the model in the request body
+            if (req.body && targetModel !== requestModel) {
+                req.body.model = targetModel;
+            }
+
+            console.log(`[Responses API] Proxying to ${baseUrl} (provider: ${provider.name}, model: ${targetModel})`);
+
+            await handleResponsesApiRequest(req, res, baseUrl, apiKey);
+        } catch (error) {
+            console.error('[Responses API] Error:', error);
             res.status(500).json({
                 error: {
                     message: error instanceof Error ? error.message : 'Internal server error',

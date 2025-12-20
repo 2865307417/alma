@@ -81,6 +81,7 @@
     "masonic": "^4.1.0",
     "node-gyp-build": "^4.8.4",
     "node-pty": "^1.0.0",
+    "openai": "^6.15.0",
     "playwright": "^1.57.0",
     "posthog-js": "^1.302.2",
     "react-markdown": "^10.1.0",
