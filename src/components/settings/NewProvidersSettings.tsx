@@ -466,7 +466,7 @@ export function NewProvidersSettings() {
     const customACPProvidersList = useMemo(() => providers.filter(p => p.type === 'acp' && !PREDEFINED_PROVIDERS.some(pp => pp.id === p.id)), [providers]);
     // Providers that support Anthropic-compatible API (can be used as API source for Claude Code ACP)
     const anthropicCompatibleProviders = useMemo(
-        () => providers.filter(p => ['anthropic', 'openrouter', 'moonshot'].includes(p.type) && p.enabled && p.apiKey),
+        () => providers.filter(p => ['anthropic', 'openrouter', 'moonshot', 'aihubmix'].includes(p.type) && p.enabled && p.apiKey),
         [providers]
     );
     // Providers that support OpenAI-compatible API (can be used as API source for Codex ACP)
@@ -1391,8 +1391,8 @@ export function NewProvidersSettings() {
                                                                     </p>
                                                                     {anthropicCompatibleProviders.length === 0 && (
                                                                         <p className="text-xs text-amber-600 mt-1">
-                                                                            No compatible providers configured. Add an Anthropic, OpenRouter, or Moonshot
-                                                                            provider first.
+                                                                            No compatible providers configured. Add an Anthropic, OpenRouter, Moonshot, or
+                                                                            AiHubMix provider first.
                                                                         </p>
                                                                     )}
                                                                 </div>
@@ -2303,7 +2303,8 @@ export function NewProvidersSettings() {
                                                         </p>
                                                         {anthropicCompatibleProviders.length === 0 && (
                                                             <p className="text-xs text-amber-600 mt-1">
-                                                                No compatible providers configured. Add an Anthropic, OpenRouter, or Moonshot provider first.
+                                                                No compatible providers configured. Add an Anthropic, OpenRouter, Moonshot, or AiHubMix provider
+                                                                first.
                                                             </p>
                                                         )}
                                                     </div>

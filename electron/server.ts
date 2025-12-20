@@ -2798,6 +2798,10 @@ export class APIServer {
                                     baseURL = isChina ? 'https://api.moonshot.cn/anthropic' : 'https://api.moonshot.ai/anthropic';
                                     break;
                                 }
+                                case 'aihubmix':
+                                    // AiHubMix's Anthropic-compatible endpoint
+                                    baseURL = 'https://aihubmix.com/anthropic';
+                                    break;
                                 default:
                                     baseURL = linkedProvider.baseURL || 'https://api.anthropic.com';
                             }
