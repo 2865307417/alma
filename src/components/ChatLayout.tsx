@@ -687,6 +687,10 @@ export function ChatLayout({ children }: ChatLayoutProps) {
             if (message.type === 'message_streaming' || message.type === 'message_updated') {
                 const messageData = message.data as ChatMessage;
 
+                // Get accumulated message BEFORE syncing (needed for state comparison)
+                const shouldGetAccumulated = message.type === 'message_updated' && deltaAccumulator.hasMessage(messageData.id);
+                const accumulatedMessageBeforeSync = shouldGetAccumulated ? deltaAccumulator.getMessage(messageData.id) : null;
+
                 // Always sync the accumulator (keeps state current when user switches away and back)
                 deltaAccumulator.syncMessage(messageData);
 
@@ -703,8 +707,7 @@ export function ChatLayout({ children }: ChatLayoutProps) {
 
                 // For message_updated after delta streaming, check if there are important updates
                 // that need immediate UI refresh (metadata changes or new parts like tool parts)
-                if (message.type === 'message_updated' && deltaAccumulator.hasMessage(messageData.id)) {
-                    const accumulatedMessage = deltaAccumulator.getMessage(messageData.id);
+                if (message.type === 'message_updated' && accumulatedMessageBeforeSync) {
                     const hasImportantMetadata =
                         messageData.metadata?.usedMemories?.length ||
                         messageData.metadata?.autoSelectedTools?.length ||
@@ -713,11 +716,17 @@ export function ChatLayout({ children }: ChatLayoutProps) {
                         messageData.metadata?.deletedMemories?.length;
                     // Check if message_updated has new parts (e.g., tool parts added by ensureToolPartInMessage
                     // when permission_request arrives before tool_call for some providers)
-                    const currentPartsCount = accumulatedMessage?.message.parts?.length || 0;
+                    const currentPartsCount = accumulatedMessageBeforeSync?.message.parts?.length || 0;
                     const updatedPartsCount = messageData.message.parts?.length || 0;
                     const hasNewParts = updatedPartsCount > currentPartsCount;
-                    // Skip update only if no important changes (no metadata updates AND no new parts)
-                    if (!hasImportantMetadata && !hasNewParts) {
+                    // Check if any tool part state changed (e.g., from running to stopped/error)
+                    const hasToolStateChange = messageData.message.parts?.some((part, idx) => {
+                        if (!part.type?.startsWith('tool-') && part.type !== 'dynamic-tool') return false;
+                        const currentPart = accumulatedMessageBeforeSync?.message.parts?.[idx];
+                        return currentPart && (currentPart as { state?: string }).state !== (part as { state?: string }).state;
+                    });
+                    // Skip update only if no important changes (no metadata updates AND no new parts AND no tool state change)
+                    if (!hasImportantMetadata && !hasNewParts && !hasToolStateChange) {
                         return;
                     }
                 }
