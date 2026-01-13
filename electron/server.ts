@@ -33,6 +33,7 @@ import {
     LanguageModel,
     type TextStreamPart,
     type ToolSet,
+    type StepResult,
 } from 'ai';
 import { hermesToolMiddleware } from '@ai-sdk-tool/parser';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -8743,7 +8744,15 @@ I've found some existing telemetry code. Let me mark the first todo as in_progre
                             }
                         },
                         // prepareStep hook for multi-turn auto compaction and ToolSearch dynamic activation
-                        prepareStep: async ({ steps, stepNumber, messages }: { steps: any[]; stepNumber: number; messages: ModelMessage[] }) => {
+                        prepareStep: async ({
+                            steps,
+                            stepNumber,
+                            messages,
+                        }: {
+                            steps: StepResult<ToolSet>[];
+                            stepNumber: number;
+                            messages: ModelMessage[];
+                        }) => {
                             const result: { messages?: ModelMessage[]; activeTools?: string[] } = {};
 
                             // === TOOL SEARCH DYNAMIC ACTIVATION ===
@@ -8754,10 +8763,10 @@ I've found some existing telemetry code. Let me mark the first todo as in_progre
                                     for (const toolCall of lastStep.toolCalls) {
                                         if (toolCall.toolName === 'ToolSearch' && lastStep.toolResults) {
                                             // Find the corresponding tool result
-                                            const toolResult = lastStep.toolResults.find((r: any) => r.toolCallId === toolCall.toolCallId);
-                                            if (toolResult?.result?.tools && Array.isArray(toolResult.result.tools)) {
+                                            const toolResult = lastStep.toolResults.find(r => r.toolCallId === toolCall.toolCallId);
+                                            if (toolResult?.output?.tools && Array.isArray(toolResult.output.tools)) {
                                                 // Extract discovered tool IDs
-                                                for (const discoveredTool of toolResult.result.tools) {
+                                                for (const discoveredTool of toolResult.output.tools) {
                                                     if (discoveredTool.id && selectedTools[discoveredTool.id]) {
                                                         dynamicallyActivatedTools.add(discoveredTool.id);
                                                     }
