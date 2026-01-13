@@ -415,3 +415,66 @@ contextBridge.exposeInMainWorld('pluginInputBox', {
     },
     respond: (requestId: string, value: string | null) => ipcRenderer.invoke('plugin-input-box-respond', requestId, value),
 });
+
+// Quick pick item interface
+interface PluginQuickPickItem<T = unknown> {
+    label: string;
+    description?: string;
+    detail?: string;
+    value: T;
+}
+
+// Quick pick request interface
+interface PluginQuickPickRequest {
+    requestId: string;
+    items: PluginQuickPickItem[];
+    title?: string;
+    placeholder?: string;
+    canSelectMany?: boolean;
+}
+
+// Expose plugin quick pick API for in-app modal
+contextBridge.exposeInMainWorld('pluginQuickPick', {
+    onShow: (callback: (request: PluginQuickPickRequest) => void) => {
+        const handler = (_: Electron.IpcRendererEvent, request: PluginQuickPickRequest) => callback(request);
+        ipcRenderer.on('plugin-quick-pick-show', handler);
+        return () => ipcRenderer.removeListener('plugin-quick-pick-show', handler);
+    },
+    respond: (requestId: string, value: unknown | null) => ipcRenderer.invoke('plugin-quick-pick-respond', requestId, value),
+});
+
+// Confirm dialog request interface
+interface PluginConfirmDialogRequest {
+    requestId: string;
+    message: string;
+    title?: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    type?: 'info' | 'warning' | 'danger';
+}
+
+// Expose plugin confirm dialog API for in-app modal
+contextBridge.exposeInMainWorld('pluginConfirmDialog', {
+    onShow: (callback: (request: PluginConfirmDialogRequest) => void) => {
+        const handler = (_: Electron.IpcRendererEvent, request: PluginConfirmDialogRequest) => callback(request);
+        ipcRenderer.on('plugin-confirm-dialog-show', handler);
+        return () => ipcRenderer.removeListener('plugin-confirm-dialog-show', handler);
+    },
+    respond: (requestId: string, confirmed: boolean) => ipcRenderer.invoke('plugin-confirm-dialog-respond', requestId, confirmed),
+});
+
+// Notification request interface
+interface PluginNotificationRequest {
+    message: string;
+    type: 'info' | 'success' | 'warning' | 'error';
+    duration?: number;
+}
+
+// Expose plugin notification API
+contextBridge.exposeInMainWorld('pluginNotification', {
+    onShow: (callback: (request: PluginNotificationRequest) => void) => {
+        const handler = (_: Electron.IpcRendererEvent, request: PluginNotificationRequest) => callback(request);
+        ipcRenderer.on('plugin-notification-show', handler);
+        return () => ipcRenderer.removeListener('plugin-notification-show', handler);
+    },
+});

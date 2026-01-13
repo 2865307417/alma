@@ -120,6 +120,57 @@ function ensureInputBoxHandler() {
     });
 }
 
+// ============================================================================
+// Plugin Quick Pick System (IPC-based in-app modal)
+// ============================================================================
+
+// Pending quick pick requests map: requestId -> resolve function
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const pendingQuickPickRequests = new Map<string, (value: any | undefined) => void>();
+
+// Register IPC handler for quick pick responses (only once)
+let quickPickHandlerRegistered = false;
+
+function ensureQuickPickHandler() {
+    if (quickPickHandlerRegistered) return;
+    quickPickHandlerRegistered = true;
+
+    ipcMain.handle('plugin-quick-pick-respond', (_, requestId: string, value: unknown) => {
+        console.log(`[QuickPick] Received response for ${requestId}:`, value);
+        const resolve = pendingQuickPickRequests.get(requestId);
+        if (resolve) {
+            pendingQuickPickRequests.delete(requestId);
+            resolve(value === null ? undefined : value);
+            console.log(`[QuickPick] Resolved with:`, value === null ? undefined : value);
+        } else {
+            console.log(`[QuickPick] No pending request found for ${requestId}`);
+        }
+    });
+}
+
+// ============================================================================
+// Plugin Confirm Dialog System (IPC-based in-app modal)
+// ============================================================================
+
+// Pending confirm dialog requests map: requestId -> resolve function
+const pendingConfirmDialogRequests = new Map<string, (value: boolean) => void>();
+
+// Register IPC handler for confirm dialog responses (only once)
+let confirmDialogHandlerRegistered = false;
+
+function ensureConfirmDialogHandler() {
+    if (confirmDialogHandlerRegistered) return;
+    confirmDialogHandlerRegistered = true;
+
+    ipcMain.handle('plugin-confirm-dialog-respond', (_, requestId: string, confirmed: boolean) => {
+        const resolve = pendingConfirmDialogRequests.get(requestId);
+        if (resolve) {
+            pendingConfirmDialogRequests.delete(requestId);
+            resolve(confirmed);
+        }
+    });
+}
+
 // Register plugin commands IPC handlers (called once on module load)
 let pluginCommandsHandlerRegistered = false;
 
@@ -974,8 +1025,14 @@ export function createPluginContext(options: PluginContextOptions): PluginContex
                 };
             },
             async execute<T>(id: string, ...args: unknown[]): Promise<T> {
-                // First check local registry, then global
-                const handler = registeredCommands.get(id) || globalCommandRegistry.get(id);
+                // Try to find handler in order:
+                // 1. Direct lookup with provided id
+                // 2. Lookup with plugin prefix (plugin.id + id)
+                // 3. Global registry with provided id
+                // 4. Global registry with plugin prefix
+                const fullId = `${plugin.id}.${id}`;
+                const handler =
+                    registeredCommands.get(id) || registeredCommands.get(fullId) || globalCommandRegistry.get(id) || globalCommandRegistry.get(fullId);
                 if (!handler) {
                     throw new Error(`Command not found: ${id}`);
                 }
@@ -1006,7 +1063,18 @@ export function createPluginContext(options: PluginContextOptions): PluginContex
                     logger.warn('Missing notification permission');
                     return;
                 }
-                options.showNotification?.(message, notificationOptions);
+                // Send notification to all windows via IPC
+                const allWindows = BrowserWindow.getAllWindows();
+                const request = {
+                    message,
+                    type: notificationOptions?.type || 'info',
+                    duration: notificationOptions?.duration,
+                };
+                for (const window of allWindows) {
+                    if (!window.isDestroyed()) {
+                        window.webContents.send('plugin-notification-show', request);
+                    }
+                }
             },
             showError(message: string): void {
                 this.showNotification(message, { type: 'error' });
@@ -1015,11 +1083,48 @@ export function createPluginContext(options: PluginContextOptions): PluginContex
                 this.showNotification(message, { type: 'warning' });
             },
             async showQuickPick<T>(items: QuickPickItem<T>[], quickPickOptions?: QuickPickOptions): Promise<T | undefined> {
-                void items;
-                void quickPickOptions;
-                // TODO: Implement via IPC to renderer
-                logger.warn('showQuickPick not yet implemented');
-                return undefined;
+                logger.info('showQuickPick called with options:', quickPickOptions);
+
+                // Ensure IPC handler is registered
+                ensureQuickPickHandler();
+
+                return new Promise(resolve => {
+                    const requestId = `quick-pick-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    logger.info(`showQuickPick requestId: ${requestId}`);
+
+                    // Store resolve function
+                    pendingQuickPickRequests.set(requestId, resolve);
+
+                    // Send request to all windows
+                    const allWindows = BrowserWindow.getAllWindows();
+                    logger.info(`showQuickPick sending to ${allWindows.length} windows`);
+
+                    const request = {
+                        requestId,
+                        items: items.map(item => ({
+                            label: item.label,
+                            description: item.description,
+                            detail: item.detail,
+                            value: item.value,
+                        })),
+                        title: quickPickOptions?.title,
+                        placeholder: quickPickOptions?.placeholder,
+                        canSelectMany: quickPickOptions?.canSelectMany,
+                    };
+
+                    if (allWindows.length > 0) {
+                        for (const window of allWindows) {
+                            if (!window.isDestroyed()) {
+                                logger.info(`Sending plugin-quick-pick-show to window ${window.id}`);
+                                window.webContents.send('plugin-quick-pick-show', request);
+                            }
+                        }
+                    } else {
+                        logger.warn('No windows available for showQuickPick');
+                        pendingQuickPickRequests.delete(requestId);
+                        resolve(undefined);
+                    }
+                });
             },
             async showInputBox(inputBoxOptions?: InputBoxOptions): Promise<string | undefined> {
                 logger.info('showInputBox called with options:', inputBoxOptions);
@@ -1064,11 +1169,44 @@ export function createPluginContext(options: PluginContextOptions): PluginContex
                 });
             },
             async showConfirmDialog(message: string, confirmOptions?: ConfirmOptions): Promise<boolean> {
-                void message;
-                void confirmOptions;
-                // TODO: Implement via IPC to renderer
-                logger.warn('showConfirmDialog not yet implemented');
-                return false;
+                logger.info('showConfirmDialog called with message:', message);
+
+                // Ensure IPC handler is registered
+                ensureConfirmDialogHandler();
+
+                return new Promise(resolve => {
+                    const requestId = `confirm-dialog-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    logger.info(`showConfirmDialog requestId: ${requestId}`);
+
+                    // Store resolve function
+                    pendingConfirmDialogRequests.set(requestId, resolve);
+
+                    // Send request to all windows
+                    const allWindows = BrowserWindow.getAllWindows();
+                    logger.info(`showConfirmDialog sending to ${allWindows.length} windows`);
+
+                    const request = {
+                        requestId,
+                        message,
+                        title: confirmOptions?.title,
+                        confirmLabel: confirmOptions?.confirmLabel,
+                        cancelLabel: confirmOptions?.cancelLabel,
+                        type: confirmOptions?.type,
+                    };
+
+                    if (allWindows.length > 0) {
+                        for (const window of allWindows) {
+                            if (!window.isDestroyed()) {
+                                logger.info(`Sending plugin-confirm-dialog-show to window ${window.id}`);
+                                window.webContents.send('plugin-confirm-dialog-show', request);
+                            }
+                        }
+                    } else {
+                        logger.warn('No windows available for showConfirmDialog');
+                        pendingConfirmDialogRequests.delete(requestId);
+                        resolve(false);
+                    }
+                });
             },
             async withProgress<T>(progressOptions: ProgressOptions, task: ProgressTask<T>): Promise<T> {
                 logger.info(`Progress: ${progressOptions.title}`);

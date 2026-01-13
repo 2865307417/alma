@@ -162,6 +162,34 @@ interface Window {
         ) => () => void;
         respond: (requestId: string, value: string | null) => Promise<void>;
     };
+    pluginQuickPick?: {
+        onShow: (
+            callback: (request: {
+                requestId: string;
+                items: { label: string; description?: string; detail?: string; value: unknown }[];
+                title?: string;
+                placeholder?: string;
+                canSelectMany?: boolean;
+            }) => void
+        ) => () => void;
+        respond: (requestId: string, value: unknown | null) => Promise<void>;
+    };
+    pluginConfirmDialog?: {
+        onShow: (
+            callback: (request: {
+                requestId: string;
+                message: string;
+                title?: string;
+                confirmLabel?: string;
+                cancelLabel?: string;
+                type?: 'info' | 'warning' | 'danger';
+            }) => void
+        ) => () => void;
+        respond: (requestId: string, confirmed: boolean) => Promise<void>;
+    };
+    pluginNotification?: {
+        onShow: (callback: (request: { message: string; type: 'info' | 'success' | 'warning' | 'error'; duration?: number }) => void) => () => void;
+    };
     pluginCommands?: {
         getAll: () => Promise<{ id: string; pluginId: string; title?: string; description?: string }[]>;
         execute: (commandId: string, ...args: unknown[]) => Promise<unknown>;

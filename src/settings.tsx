@@ -8,6 +8,9 @@ import '@/lib/i18n';
 import { initObservability, PostHogProvider, isPostHogConfigured, getPostHogConfig } from '@/lib/observability';
 import { SettingsWindow } from '@/pages/SettingsWindow';
 import { PluginInputBoxModal } from '@/components/PluginInputBoxModal';
+import { PluginQuickPickModal } from '@/components/PluginQuickPickModal';
+import { PluginConfirmModal } from '@/components/PluginConfirmModal';
+import { PluginNotificationListener } from '@/components/PluginNotificationListener';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { PlatformProvider } from '@/contexts/PlatformContext';
 import { swrConfig } from '@/lib/swr-config';
@@ -48,6 +51,9 @@ function SettingsApp() {
                     <SettingsWindow />
                     <ThemedToaster />
                     <PluginInputBoxModal />
+                    <PluginQuickPickModal />
+                    <PluginConfirmModal />
+                    <PluginNotificationListener />
                 </ThemeProvider>
             </SWRConfig>
         </PlatformProvider>

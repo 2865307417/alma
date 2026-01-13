@@ -23,6 +23,9 @@ import { ChristmasProvider } from '@/contexts/ChristmasContext';
 import { PlatformProvider } from '@/contexts/PlatformContext';
 import { PromptAppsModals } from '@/components/prompt-apps/PromptAppsModals';
 import { PluginInputBoxModal } from '@/components/PluginInputBoxModal';
+import { PluginQuickPickModal } from '@/components/PluginQuickPickModal';
+import { PluginConfirmModal } from '@/components/PluginConfirmModal';
+import { PluginNotificationListener } from '@/components/PluginNotificationListener';
 import { swrConfig } from '@/lib/swr-config';
 import { cn } from '@/lib/utils';
 import { OnboardingOverlay } from '@/components/OnboardingOverlay';
@@ -230,6 +233,9 @@ function AppWithProviders() {
                                                 <AppContent />
                                                 <Toaster position="top-center" theme="system" />
                                                 <PluginInputBoxModal />
+                                                <PluginQuickPickModal />
+                                                <PluginConfirmModal />
+                                                <PluginNotificationListener />
                                             </ChristmasProvider>
                                         </ArtifactWorkspaceProvider>
                                     </ArtifactPanelProvider>

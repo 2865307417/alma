@@ -862,12 +862,10 @@ export function Chat({
                 setPromptsPickerOpen(false);
                 setPromptsSearchValue('');
 
-                // Execute the plugin command with toast feedback
+                // Execute the plugin command silently (no loading toast for interactive commands)
                 const commandName = command.title || command.id;
-                toast.promise(executePluginCommand(command.id), {
-                    loading: `Running ${commandName}...`,
-                    success: `${commandName} completed`,
-                    error: err => `${commandName} failed: ${err?.message || 'Unknown error'}`,
+                executePluginCommand(command.id).catch(err => {
+                    toast.error(`${commandName} failed: ${err?.message || 'Unknown error'}`);
                 });
             } else if (result.type === 'built-in-command') {
                 // For built-in commands: insert command text and auto-submit
