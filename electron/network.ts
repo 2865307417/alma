@@ -319,6 +319,38 @@ export const networkFetch: typeof fetch = async (input, init = {}) => {
     throw lastError instanceof Error ? lastError : new Error('Network request failed');
 };
 
+/**
+ * Wrap a custom fetch function with proxy support.
+ * If customFetch is provided, it will be called with the proxy dispatcher added to the options.
+ * If customFetch is not provided, networkFetch will be used.
+ *
+ * @param customFetch - Optional custom fetch function to wrap
+ * @returns A fetch function that applies proxy settings
+ */
+export function wrapFetchWithProxy(customFetch?: typeof fetch): typeof fetch {
+    if (!customFetch) {
+        return networkFetch;
+    }
+
+    return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const settings = getNetworkSettings();
+        const dispatcher = getProxyDispatcher(settings);
+
+        // Add User-Agent if configured
+        const headers = new Headers(init?.headers ?? undefined);
+        if (settings.userAgent) {
+            headers.set('User-Agent', settings.userAgent);
+        }
+
+        // Call the custom fetch with the proxy dispatcher
+        return customFetch(input, {
+            ...init,
+            headers,
+            dispatcher,
+        } as InternalRequestInit);
+    };
+}
+
 export interface ProxyTestResult {
     ok: boolean;
     status?: number;
@@ -368,16 +400,23 @@ export function buildElectronProxyConfig(): Electron.ProxyConfig {
 export async function applyProxyToSession(session: Electron.Session): Promise<void> {
     const proxyConfig = buildElectronProxyConfig();
     await session.setProxy(proxyConfig);
+}
 
-    // Set up proxy authentication if credentials are provided
+/**
+ * Set up proxy authentication for a webContents.
+ * Call this after creating a BrowserWindow to handle proxy authentication.
+ */
+export function setupProxyAuth(webContents: Electron.WebContents): void {
     const settings = getNetworkSettings();
     const proxy = settings.proxy;
 
     if (proxy.enabled && proxy.username) {
-        session.webRequest.onBeforeSendHeaders({ urls: ['*://*/*'] }, (details, callback) => {
-            // Note: Electron handles proxy auth automatically for most cases,
-            // but we can add the Proxy-Authorization header for HTTP proxies if needed
-            callback({ requestHeaders: details.requestHeaders });
+        webContents.on('login', (event, _details, authInfo, callback) => {
+            // Only respond to proxy authentication requests
+            if (authInfo.isProxy) {
+                event.preventDefault();
+                callback(proxy.username!, proxy.password || '');
+            }
         });
     }
 }

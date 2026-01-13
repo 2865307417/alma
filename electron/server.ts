@@ -68,7 +68,7 @@ import { ARTIFACTS_SYSTEM_PROMPT } from './artifacts-prompt';
 import { performance } from 'node:perf_hooks';
 import fontList from 'font-list';
 import { parse as bestEffortJsonParse } from 'best-effort-json-parser';
-import { networkFetch, invalidateNetworkSettingsCache, testProxyConnection, normalizeProxySettings } from './network';
+import { networkFetch, invalidateNetworkSettingsCache, testProxyConnection, normalizeProxySettings, wrapFetchWithProxy } from './network';
 import {
     getModelCapabilitiesForApi,
     getModelCapabilitiesWithOverrides,
@@ -4817,11 +4817,11 @@ export class APIServer {
                 req.body.model = targetModel;
             }
 
-            // 4. Create proxy options with custom fetch
+            // 4. Create proxy options with custom fetch (wrapped with proxy support)
             const proxyOptions: ProxyOptions = {
                 baseUrl: sdkConfig.baseURL,
                 apiKey: sdkConfig.apiKey,
-                customFetch: sdkConfig.fetch,
+                customFetch: wrapFetchWithProxy(sdkConfig.fetch),
                 headers: sdkConfig.headers,
             };
 
@@ -4899,11 +4899,11 @@ export class APIServer {
                 req.body.model = targetModel;
             }
 
-            // 5. Create proxy options with custom fetch
+            // 5. Create proxy options with custom fetch (wrapped with proxy support)
             const proxyOptions: ProxyOptions = {
                 baseUrl: sdkConfig.baseURL,
                 apiKey: sdkConfig.apiKey,
-                customFetch: sdkConfig.fetch,
+                customFetch: wrapFetchWithProxy(sdkConfig.fetch),
                 headers: sdkConfig.headers,
             };
 

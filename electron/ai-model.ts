@@ -12,7 +12,7 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { createAzure } from '@ai-sdk/azure';
 import { type Provider } from './database-sqlite';
-import { networkFetch } from './network';
+import { networkFetch, wrapFetchWithProxy } from './network';
 import { copilotService, COPILOT_REQUEST_HEADERS } from './copilot-service';
 import { claudeSubscriptionService } from './claude-subscription-service';
 import { providerRegistry } from './plugins/providerRegistry';
@@ -251,7 +251,7 @@ async function getAIModelForPluginProvider(providerId: string, modelId: string) 
             const google = createGoogleGenerativeAI({
                 apiKey: sdkConfig.apiKey,
                 baseURL: sdkConfig.baseURL,
-                fetch: sdkConfig.fetch ?? networkFetch,
+                fetch: wrapFetchWithProxy(sdkConfig.fetch),
                 headers: sdkConfig.headers,
             });
             return google(modelId);
@@ -262,7 +262,7 @@ async function getAIModelForPluginProvider(providerId: string, modelId: string) 
             const anthropic = createAnthropic({
                 apiKey: sdkConfig.apiKey,
                 baseURL: sdkConfig.baseURL,
-                fetch: sdkConfig.fetch ?? networkFetch,
+                fetch: wrapFetchWithProxy(sdkConfig.fetch),
                 headers: sdkConfig.headers,
             });
             return anthropic(modelId);
@@ -274,7 +274,7 @@ async function getAIModelForPluginProvider(providerId: string, modelId: string) 
             const openai = createOpenAI({
                 apiKey: sdkConfig.apiKey,
                 baseURL: sdkConfig.baseURL,
-                fetch: sdkConfig.fetch ?? networkFetch,
+                fetch: wrapFetchWithProxy(sdkConfig.fetch),
                 headers: sdkConfig.headers,
             });
             // Use Responses API if explicitly requested by the plugin

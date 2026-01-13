@@ -19,6 +19,7 @@ import {
 import { pluginHooks } from './hooks';
 import { createPluginContext, type PluginContext, type Thread, type Message } from './context';
 import type { PluginThemeColors } from './themeManager';
+import { networkFetch } from '../network';
 
 // ============================================================================
 // Helper: Transform manifest colors to full PluginThemeColors
@@ -839,7 +840,7 @@ export default _default;
             const zipUrl = `https://github.com/${owner}/${repo}/archive/refs/heads/${branch}.zip`;
             console.log(`[Plugins] Downloading zipball from: ${zipUrl}`);
 
-            const zipResponse = await fetch(zipUrl);
+            const zipResponse = await networkFetch(zipUrl);
             if (!zipResponse.ok) {
                 throw new Error(`Failed to download zipball: ${zipResponse.status} ${zipResponse.statusText}`);
             }
@@ -1291,7 +1292,7 @@ export default _default;
             const { owner, repo, branch, path: pluginPath } = parsed;
             const manifestUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${pluginPath ? pluginPath + '/' : ''}manifest.json`;
 
-            const response = await fetch(manifestUrl);
+            const response = await networkFetch(manifestUrl);
             if (!response.ok) return null;
 
             const manifest = (await response.json()) as PluginManifest;
@@ -1310,7 +1311,7 @@ export default _default;
 
         try {
             console.log(`[Plugins] Fetching marketplace registry from ${this.MARKETPLACE_REGISTRY_URL}`);
-            const response = await fetch(this.MARKETPLACE_REGISTRY_URL, { cache: 'no-store' });
+            const response = await networkFetch(this.MARKETPLACE_REGISTRY_URL, { cache: 'no-store' });
             if (!response.ok) {
                 console.error(`[Plugins] Failed to fetch marketplace registry: ${response.status}`);
                 return registry;

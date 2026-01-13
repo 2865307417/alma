@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { databaseService } from '../database-sqlite';
-import { applyProxyToSession } from '../network';
+import { applyProxyToSession, setupProxyAuth } from '../network';
 
 type SearchEngine = 'google' | 'xiaohongshu';
 
@@ -237,6 +237,9 @@ const createSearchWindow = async (show: boolean = true): Promise<BrowserWindow> 
 
     // Apply proxy settings to the WebSearch session
     await applyProxyToSession(webSearchSession);
+
+    // Set up proxy authentication for this window
+    setupProxyAuth(searchWindow.webContents);
 
     // Session-level User-Agent spoofing (like deepchat)
     // This only affects the WebSearch session, not the main app

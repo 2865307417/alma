@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { DEFAULT_MAX_BYTES } from './utils';
-import { networkFetch, applyProxyToSession } from '../network';
+import { networkFetch, applyProxyToSession, setupProxyAuth } from '../network';
 
 const _require = createRequire(import.meta.url);
 const TurndownService: typeof import('turndown') = _require('turndown');
@@ -87,6 +87,9 @@ const createFetchWindow = async (): Promise<BrowserWindow> => {
 
     // Apply proxy settings to the WebFetch session
     await applyProxyToSession(webFetchSession);
+
+    // Set up proxy authentication for this window
+    setupProxyAuth(fetchWindow.webContents);
 
     // Session-level User-Agent spoofing to avoid anti-bot detection
     // This only affects the WebFetch session, not the main app
