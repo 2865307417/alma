@@ -64,6 +64,7 @@ export class TelegramBot {
         return `https://api.telegram.org/bot${this.token}/${method}`;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     private async apiCall(method: string, body?: Record<string, unknown>): Promise<any> {
         const resp = await fetch(this.apiUrl(method), {
             method: 'POST',
@@ -112,8 +113,8 @@ export class TelegramBot {
                     this.offset = update.update_id + 1;
                     this.handleUpdate(update);
                 }
-            } catch (err: any) {
-                if (err?.name === 'AbortError') break;
+            } catch (err: unknown) {
+                if (err instanceof Error && err.name === 'AbortError') break;
                 console.error('[TelegramBot] Poll error:', err);
                 await this.sleep(5000);
             }
@@ -260,6 +261,43 @@ export class TelegramBot {
     /**
      * Send audio action indicator.
      */
+    async sendPhoto(chatId: number, photoPath: string, caption?: string): Promise<number | null> {
+        const fs = await import('fs');
+        const path = await import('path');
+        const fileBuffer = fs.readFileSync(photoPath);
+        const ext = path.extname(photoPath).toLowerCase();
+        const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
+        const formData = new FormData();
+        formData.append('chat_id', String(chatId));
+        formData.append('photo', new Blob([fileBuffer], { type: mimeType }), `photo${ext}`);
+        if (caption) formData.append('caption', caption);
+
+        const resp = await fetch(this.apiUrl('sendPhoto'), {
+            method: 'POST',
+            body: formData,
+        });
+        const result = (await resp.json()) as TelegramSendResult;
+        return result.ok && result.result ? result.result.message_id : null;
+    }
+
+    async sendDocument(chatId: number, filePath: string, caption?: string): Promise<number | null> {
+        const fs = await import('fs');
+        const path = await import('path');
+        const fileBuffer = fs.readFileSync(filePath);
+        const fileName = path.basename(filePath);
+        const formData = new FormData();
+        formData.append('chat_id', String(chatId));
+        formData.append('document', new Blob([fileBuffer]), fileName);
+        if (caption) formData.append('caption', caption);
+
+        const resp = await fetch(this.apiUrl('sendDocument'), {
+            method: 'POST',
+            body: formData,
+        });
+        const result = (await resp.json()) as TelegramSendResult;
+        return result.ok && result.result ? result.result.message_id : null;
+    }
+
     async sendRecordVoiceAction(chatId: number): Promise<void> {
         await this.apiCall('sendChatAction', { chat_id: chatId, action: 'record_voice' }).catch(() => {});
     }

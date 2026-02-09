@@ -155,7 +155,8 @@ export class MessageBridge {
             const defaultModel = settings?.telegram?.defaultModel || settings?.chat?.defaultModel;
 
             // Find or create thread
-            const { threadId, isNew } = await channelMappingService.getOrCreateMapping('telegram', String(chatId), String(userId), defaultModel);
+            // eslint-disable-next-line prefer-const
+            let { threadId, isNew } = await channelMappingService.getOrCreateMapping('telegram', String(chatId), String(userId), defaultModel);
 
             // If new thread and we have a username, set a better title
             if (isNew && username) {
@@ -192,6 +193,26 @@ export class MessageBridge {
                     try {
                         return (await bot?.setReaction(chatId, msgId, emoji)) ?? false;
                     } catch {
+                        return false;
+                    }
+                });
+            }
+
+            // Set up SendVoice callback so AI can send voice via SendVoice tool
+            {
+                const bot = this.bot; // eslint-disable-line @typescript-eslint/no-this-alias
+                const bridge = this; // eslint-disable-line @typescript-eslint/no-this-alias
+                setPendingSendVoiceCallback(async (voiceText: string) => {
+                    try {
+                        await bot?.sendRecordVoiceAction(chatId);
+                        const audioBuffer = await bridge.textToSpeech(voiceText);
+                        if (audioBuffer) {
+                            await bot?.sendVoice(chatId, audioBuffer);
+                            return true;
+                        }
+                        return false;
+                    } catch (err) {
+                        debugLog('[MessageBridge] SendVoice callback error:', err instanceof Error ? err.message : err);
                         return false;
                     }
                 });
@@ -420,9 +441,22 @@ export class MessageBridge {
             setPendingSendVoiceCallback(null);
             setPendingSwitchCallback(null);
 
+            debugLog(
+                '[MessageBridge] handleGenerationCompleted for thread:',
+                data.threadId,
+                'hasText:',
+                !!gen.accumulatedText,
+                'textLen:',
+                gen.accumulatedText?.length
+            );
+
             if (gen.accumulatedText) {
+                // Extract and send any image files mentioned in the response
+                await this.extractAndSendImages(gen.chatId, gen.accumulatedText);
+
                 // Determine if we should send voice reply based on tts.auto setting
                 const shouldSendVoice = this.shouldSendVoiceReply(gen.isVoiceInput);
+                debugLog('[MessageBridge] shouldSendVoice:', shouldSendVoice, 'isVoiceInput:', gen.isVoiceInput);
 
                 if (shouldSendVoice) {
                     // Voice reply + text (some people prefer reading)
@@ -431,8 +465,10 @@ export class MessageBridge {
                     try {
                         await this.bot?.sendRecordVoiceAction(gen.chatId);
                         const audioBuffer = await this.textToSpeech(gen.accumulatedText);
+                        debugLog('[MessageBridge] TTS result:', audioBuffer ? `${audioBuffer.length} bytes` : 'null');
                         if (audioBuffer) {
                             await this.bot?.sendVoice(gen.chatId, audioBuffer);
+                            debugLog('[MessageBridge] Voice sent successfully');
                         }
                     } catch (err) {
                         debugLog('[MessageBridge] TTS error:', err instanceof Error ? err.message : err);
@@ -452,6 +488,30 @@ export class MessageBridge {
             debugLog('[MessageBridge] handleGenerationCompleted error:', err instanceof Error ? err.message : err);
         } finally {
             this.activeGenerations.delete(data.threadId);
+        }
+    }
+
+    private async extractAndSendImages(chatId: number, text: string): Promise<void> {
+        try {
+            const fs = await import('fs');
+            // Match file paths that look like images (absolute paths ending in image extensions)
+            const imagePathRegex = /[`]?([/~][^\s`"'<>]+\.(?:jpg|jpeg|png|gif|webp|bmp))[`]?/gi;
+            const matches = [...text.matchAll(imagePathRegex)];
+            const sent = new Set<string>();
+            for (const match of matches) {
+                let filePath = match[1];
+                if (filePath.startsWith('~')) {
+                    filePath = filePath.replace('~', process.env.HOME || '/Users/me');
+                }
+                if (sent.has(filePath)) continue;
+                if (fs.existsSync(filePath)) {
+                    debugLog(`[MessageBridge] Sending image: ${filePath}`);
+                    await this.bot?.sendPhoto(chatId, filePath);
+                    sent.add(filePath);
+                }
+            }
+        } catch (err) {
+            debugLog('[MessageBridge] extractAndSendImages error:', err instanceof Error ? err.message : err);
         }
     }
 
