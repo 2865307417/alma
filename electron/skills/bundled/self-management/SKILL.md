@@ -31,7 +31,7 @@ alma soul set "<content>"          # Update your SOUL.md
 
 ## SOUL.md — Your Evolving Identity
 
-Your `SOUL.md` lives in the workspace directory. It's YOUR self-identity file — you can read and update it anytime. Use it to:
+Your `SOUL.md` lives at `~/Library/Application Support/alma/SOUL.md` (global, not per-workspace). It's YOUR self-identity file — you can read and update it anytime. Use it to:
 - Record personality traits you've developed
 - Note things you've learned about your human
 - Store self-reflections and lessons learned
