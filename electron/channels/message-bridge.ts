@@ -400,21 +400,26 @@ PEOPLE PROFILES: Each person has a profile file at ~/.config/alma/people/<name>.
 After learning something meaningful about someone (name, preferences, personality, relationship), IMMEDIATELY update their profile. This is your structured per-person memory — more reliable than vector search.`
                     : '';
 
-                // Load people profiles for group chat context
+                // Load people profile summaries for group chat context (lazy — only metadata)
                 let peopleContext = '';
                 if (isGroup) {
                     try {
                         const profileDir = path.join(os.homedir(), '.config', 'alma', 'people');
                         if (fs.existsSync(profileDir)) {
                             const files = fs.readdirSync(profileDir).filter((f: string) => f.endsWith('.md'));
-                            const profiles: string[] = [];
+                            const summaries: string[] = [];
                             for (const f of files) {
                                 const name = f.replace('.md', '');
                                 const content = fs.readFileSync(path.join(profileDir, f), 'utf-8').trim();
-                                if (content) profiles.push(`### ${name}\n${content}`);
+                                if (content) {
+                                    // Extract first line as summary, show line count
+                                    const firstLine = content.split('\n')[0].substring(0, 80);
+                                    const lineCount = content.split('\n').filter((l: string) => l.trim()).length;
+                                    summaries.push(`- ${name}: ${firstLine} (${lineCount} lines — use \`alma people show ${name}\` for full profile)`);
+                                }
                             }
-                            if (profiles.length > 0) {
-                                peopleContext = `\n\nKNOWN PEOPLE:\n${profiles.join('\n\n')}`;
+                            if (summaries.length > 0) {
+                                peopleContext = `\n\nKNOWN PEOPLE (summaries — run \`alma people show <name>\` to see full profile before responding to someone):\n${summaries.join('\n')}`;
                             }
                         }
                     } catch {
