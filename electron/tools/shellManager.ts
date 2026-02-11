@@ -21,8 +21,7 @@ function getEnhancedEnv(): NodeJS.ProcessEnv {
           ];
 
     // Also add the alma bin dir from the running app (dev mode or packaged)
-    // __dirname in packaged app points to app.asar/electron/tools, go up to find bin/
-    const appBinDir = path.resolve(__dirname, '..', '..', 'bin');
+    const appBinDir = path.resolve(new URL('.', import.meta.url).pathname, '..', '..', 'bin');
 
     const envPath = process.env.PATH || '';
     const dirsToAdd = [...almaDirs, appBinDir].filter(d => !envPath.includes(d));
