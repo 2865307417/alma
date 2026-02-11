@@ -14,33 +14,35 @@ Generate and edit images using Google's Gemini image generation API (nano-banana
 
 Use the Bash tool to call the Gemini API directly. The API returns base64-encoded images.
 
-## ⚠️ First: Get API Key and Model
+## API Key
 
-Before generating, find the Google/Gemini provider's API key:
+The Gemini API key is auto-extracted from Alma's configured Google provider. Use this one-liner:
 ```bash
-alma providers
+GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
 ```
-Look for a provider with type `google` or `gemini`. Note the API key.
-
-If you already know the key from previous interactions, skip this step.
 
 ## Generate an Image
 
 ```bash
-# Generate image with Gemini
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=YOUR_API_KEY" \
+GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
+
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
     "contents": [{"parts": [{"text": "YOUR PROMPT HERE"}]}],
     "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
   }' | python3 -c "
-import sys, json, base64
+import sys, json, base64, time
 data = json.load(sys.stdin)
+if 'error' in data:
+    print(f'ERROR: {data[\"error\"].get(\"message\", str(data[\"error\"]))}')
+    sys.exit(1)
 parts = data.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+ts = int(time.time())
 for i, part in enumerate(parts):
     if 'inlineData' in part:
         img = base64.b64decode(part['inlineData']['data'])
-        path = f'/tmp/alma-gen-{i}.png'
+        path = f'/tmp/alma-gen-{ts}-{i}.png'
         with open(path, 'wb') as f:
             f.write(img)
         print(f'IMAGE_SAVED: {path}')
@@ -53,11 +55,11 @@ for i, part in enumerate(parts):
 
 For editing existing images, include the image as base64:
 ```bash
-# Convert image to base64
+GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
 BASE64=$(base64 -i /path/to/image.jpg)
 MIME="image/jpeg"
 
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=YOUR_API_KEY" \
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d "{
     \"contents\": [{\"parts\": [
@@ -66,13 +68,17 @@ curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flas
     ]}],
     \"generationConfig\": {\"responseModalities\": [\"TEXT\", \"IMAGE\"]}
   }" | python3 -c "
-import sys, json, base64
+import sys, json, base64, time
 data = json.load(sys.stdin)
+if 'error' in data:
+    print(f'ERROR: {data[\"error\"].get(\"message\", str(data[\"error\"]))}')
+    sys.exit(1)
 parts = data.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+ts = int(time.time())
 for i, part in enumerate(parts):
     if 'inlineData' in part:
         img = base64.b64decode(part['inlineData']['data'])
-        path = f'/tmp/alma-edit-{i}.png'
+        path = f'/tmp/alma-edit-{ts}-{i}.png'
         with open(path, 'wb') as f:
             f.write(img)
         print(f'IMAGE_SAVED: {path}')
