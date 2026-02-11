@@ -420,10 +420,14 @@ After learning something meaningful about someone (name, preferences, personalit
                                 const name = f.replace('.md', '');
                                 const content = fs.readFileSync(path.join(profileDir, f), 'utf-8').trim();
                                 if (content) {
-                                    // Extract first line as summary, show line count
                                     const firstLine = content.split('\n')[0].substring(0, 80);
                                     const lineCount = content.split('\n').filter((l: string) => l.trim()).length;
-                                    summaries.push(`- ${name}: ${firstLine} (${lineCount} lines — use \`alma people show ${name}\` for full profile)`);
+                                    const avatarPath = path.join(profileDir, `${name}.avatar.jpg`);
+                                    const hasAvatar = fs.existsSync(avatarPath);
+                                    const avatarHint = hasAvatar ? ` [avatar: ${avatarPath}]` : '';
+                                    summaries.push(
+                                        `- ${name}: ${firstLine} (${lineCount} lines${avatarHint} — use \`alma people show ${name}\` for full profile)`
+                                    );
                                 }
                             }
                             if (summaries.length > 0) {

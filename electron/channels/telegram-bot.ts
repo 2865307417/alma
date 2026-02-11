@@ -224,6 +224,10 @@ export class TelegramBot {
             // Always track group messages for context
             this.addToGroupHistory(chatId, senderName, text || '[media]', false);
 
+            // Cache avatar in background (non-blocking)
+            const uname = msg.from.username || senderName;
+            this.cacheUserAvatar(userId, uname).catch(() => {});
+
             if (!isReplyToBot && !isMentioned && !isNameMentioned && !isCommand) {
                 // Use AI to check if contextually directed at bot
                 const directed = await this.isDirectedAtBot(chatId, senderName, text);
@@ -426,6 +430,51 @@ export class TelegramBot {
     /**
      * Get a direct download URL for a Telegram file.
      */
+    /**
+     * Download and cache a user's profile photo to ~/.config/alma/people/<name>.avatar.jpg
+     */
+    async cacheUserAvatar(userId: number, name: string): Promise<string | null> {
+        try {
+            const fsMod = await import('fs');
+            const pathMod = await import('path');
+            const osMod = await import('os');
+            const profileDir = pathMod.default.join(osMod.default.homedir(), '.config', 'alma', 'people');
+            if (!fsMod.existsSync(profileDir)) fsMod.mkdirSync(profileDir, { recursive: true });
+
+            const safeName = name
+                .replace('@', '')
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]/g, '_');
+            const avatarPath = pathMod.default.join(profileDir, `${safeName}.avatar.jpg`);
+
+            // Skip if cached recently (< 1 day)
+            if (fsMod.existsSync(avatarPath)) {
+                const stat = fsMod.statSync(avatarPath);
+                if (Date.now() - stat.mtimeMs < 24 * 60 * 60 * 1000) return avatarPath;
+            }
+
+            const result = await this.apiCall('getUserProfilePhotos', { user_id: userId, limit: 1 });
+            if (!result.ok || !result.result?.photos?.length) return null;
+
+            const photo = result.result.photos[0];
+            // Get the largest size
+            const largest = photo[photo.length - 1];
+            const fileUrl = await this.getFileUrl(largest.file_id);
+            if (!fileUrl) return null;
+
+            const { networkFetch } = await import('../network');
+            const resp = await networkFetch(fileUrl);
+            if (!resp.ok) return null;
+            const buffer = Buffer.from(await resp.arrayBuffer());
+            fsMod.writeFileSync(avatarPath, buffer);
+            console.log(`[TelegramBot] Cached avatar for ${name} at ${avatarPath}`);
+            return avatarPath;
+        } catch (err) {
+            console.error(`[TelegramBot] Failed to cache avatar for ${name}:`, err instanceof Error ? err.message : err);
+            return null;
+        }
+    }
+
     async getFileUrl(fileId: string): Promise<string | null> {
         const result = await this.apiCall('getFile', { file_id: fileId });
         if (result.ok && result.result?.file_path) {
