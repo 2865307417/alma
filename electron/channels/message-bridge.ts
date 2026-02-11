@@ -126,6 +126,10 @@ export class MessageBridge {
         return this.bot?.getGroupChatStatus() ?? [];
     }
 
+    getRecentGroupMessages(chatId: number, limit = 20) {
+        return this.bot?.getRecentGroupMessages(chatId, limit) ?? [];
+    }
+
     updateSettings(settings: TelegramSettings, port: number): void {
         this.settings = settings;
         this.port = port;
@@ -436,7 +440,18 @@ After learning something meaningful about someone (name, preferences, personalit
 IMPORTANT — Image delivery to Telegram: Any absolute image file path (e.g. /tmp/screenshot.jpg) that appears in your text reply will be AUTOMATICALLY extracted and sent as a Telegram photo BEFORE your text message. This is already implemented and working. You DO have the ability to send images to Telegram. Just include the file path in your response text and it will be delivered as a photo. Do NOT tell the user you cannot send images — you CAN and it works.
 
 Voice replies are also sent automatically. Keep responses concise since the user is on mobile.${groupHint}${peopleContext}]`;
-                let fullText = `${platformHint}\n\n${text}`;
+
+                // Inject recent group chat history as context
+                let groupChatContext = '';
+                if (isGroupChat && this.bot) {
+                    const recentMsgs = this.bot.getRecentGroupMessages(chatId, 15);
+                    if (recentMsgs.length > 0) {
+                        const lines = recentMsgs.map(m => `${m.isBot ? '[Alma]' : `[${m.from}]`}: ${m.text.substring(0, 200)}`);
+                        groupChatContext = `\n\n[Recent group chat context (last ${recentMsgs.length} messages):\n${lines.join('\n')}\n]`;
+                    }
+                }
+
+                let fullText = `${platformHint}${groupChatContext}\n\n${text}`;
                 // If user sent images, include file paths so AI can reference them for editing
                 if (imagePaths && imagePaths.length > 0) {
                     const pathsInfo = imagePaths.map(p => `\`${p}\``).join(', ');

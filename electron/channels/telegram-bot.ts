@@ -514,6 +514,14 @@ export class TelegramBot {
      * Get group chat status for heartbeat — returns groups with pending activity.
      * The heartbeat/cron can use this to decide if Alma should chime in.
      */
+    /**
+     * Get recent message history for a specific group chat.
+     */
+    getRecentGroupMessages(chatId: number, limit = 20): GroupMessage[] {
+        const history = this.groupHistory.get(chatId) || [];
+        return history.slice(-limit);
+    }
+
     getGroupChatStatus(): Array<{
         chatId: number;
         skippedCount: number;
