@@ -195,8 +195,11 @@ export class MessageBridge {
             const defaultModel = settings?.telegram?.defaultModel || settings?.chat?.defaultModel;
 
             // Find or create thread
+            // For group chats, use a shared userId so all members share one thread
+            const isGroupChat = chatId < 0;
+            const mappingUserId = isGroupChat ? 'group' : String(userId);
             // eslint-disable-next-line prefer-const
-            let { threadId, isNew } = await channelMappingService.getOrCreateMapping('telegram', String(chatId), String(userId), defaultModel);
+            let { threadId, isNew } = await channelMappingService.getOrCreateMapping('telegram', String(chatId), mappingUserId, defaultModel);
 
             // If new thread and we have a username, set a better title
             if (isNew && username) {
@@ -213,7 +216,7 @@ export class MessageBridge {
                 debugLog('[MessageBridge] All busy threads:', allBusyThreadIds);
 
                 const newThread = databaseService.createThread(username ? `Telegram: ${username}` : 'Telegram Chat', defaultModel);
-                channelMappingService.setActiveThread('telegram', String(chatId), String(userId), newThread.id);
+                channelMappingService.setActiveThread('telegram', String(chatId), mappingUserId, newThread.id);
                 threadId = newThread.id;
 
                 // Tell the AI about ALL busy threads so it can use ReadThread to get context
@@ -227,9 +230,9 @@ export class MessageBridge {
 
             // Set up thread switch callback so AI can switch threads via CreateThread tool
             const currentChatId = chatId;
-            const currentUserId = userId;
+            const currentMappingUserId = mappingUserId;
             setPendingSwitchCallback((newThreadId: string) => {
-                channelMappingService.setActiveThread('telegram', String(currentChatId), String(currentUserId), newThreadId);
+                channelMappingService.setActiveThread('telegram', String(currentChatId), currentMappingUserId, newThreadId);
                 debugLog(`[MessageBridge] Switched to new thread: ${newThreadId}`);
             });
 
@@ -473,7 +476,7 @@ Voice replies are also sent automatically. Keep responses concise since the user
                     const thread = databaseService.createThread(title, defaultModel);
 
                     // Set as active
-                    channelMappingService.setActiveThread('telegram', String(chatId), String(userId), thread.id);
+                    channelMappingService.setActiveThread('telegram', String(chatId), mappingUserId, thread.id);
 
                     await this.bot?.sendMessage(chatId, `✅ 新对话已创建: "${title}"`);
                     break;
@@ -510,7 +513,7 @@ Voice replies are also sent automatically. Keep responses concise since the user
                         break;
                     }
                     const mapping = mappings[num - 1];
-                    channelMappingService.setActiveThread('telegram', String(chatId), String(userId), mapping.threadId);
+                    channelMappingService.setActiveThread('telegram', String(chatId), mappingUserId, mapping.threadId);
                     const thread = databaseService.getThreadById(mapping.threadId);
                     await this.bot?.sendMessage(chatId, `✅ 已切换到: "${thread?.title || 'Untitled'}"`);
                     break;
