@@ -7,18 +7,26 @@ import { getWorkspaceRoot } from './utils';
 import { getShellInfo } from '../shellDetector';
 import { wrapCommandWithSandbox, annotateSandboxViolations, isSandboxSupported, isSandboxInitialized } from './sandboxRuntime';
 
-// Ensure ~/.local/bin is in PATH (where alma CLI wrapper lives)
+// Ensure alma CLI is in PATH
 function getEnhancedEnv(): NodeJS.ProcessEnv {
     const isWin = process.platform === 'win32';
     const sep = isWin ? ';' : ':';
 
-    // Where alma CLI wrapper lives per platform
-    const almaBinDir = isWin
-        ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Alma', 'bin')
-        : path.join(os.homedir(), '.local', 'bin');
+    // Directories where alma CLI might live
+    const almaDirs = isWin
+        ? [path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Alma', 'bin')]
+        : [
+              path.join(os.homedir(), '.local', 'bin'), // installed wrapper
+              '/usr/local/bin', // symlink (common on macOS)
+          ];
+
+    // Also add the alma bin dir from the running app (dev mode or packaged)
+    // __dirname in packaged app points to app.asar/electron/tools, go up to find bin/
+    const appBinDir = path.resolve(__dirname, '..', '..', 'bin');
 
     const envPath = process.env.PATH || '';
-    const enhancedPath = envPath.includes(almaBinDir) ? envPath : `${almaBinDir}${sep}${envPath}`;
+    const dirsToAdd = [...almaDirs, appBinDir].filter(d => !envPath.includes(d));
+    const enhancedPath = dirsToAdd.length > 0 ? `${dirsToAdd.join(sep)}${sep}${envPath}` : envPath;
     return { ...process.env, PATH: enhancedPath };
 }
 
