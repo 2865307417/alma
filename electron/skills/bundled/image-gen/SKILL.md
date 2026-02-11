@@ -16,15 +16,15 @@ Use the Bash tool to call the Gemini API directly. The API returns base64-encode
 
 ## API Key
 
-The Gemini API key is auto-extracted from Alma's configured Google provider. Use this one-liner:
+Use `alma provider-key google` to get the Gemini API key:
 ```bash
-GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
+GEMINI_KEY=$(alma provider-key google)
 ```
 
 ## Generate an Image
 
 ```bash
-GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
+GEMINI_KEY=$(alma provider-key google)
 
 curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview-image-generation:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
@@ -55,7 +55,7 @@ for i, part in enumerate(parts):
 
 For editing existing images, include the image as base64:
 ```bash
-GEMINI_KEY=$(curl -s http://localhost:23001/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p['type']=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')")
+GEMINI_KEY=$(alma provider-key google)
 BASE64=$(base64 -i /path/to/image.jpg)
 MIME="image/jpeg"
 
