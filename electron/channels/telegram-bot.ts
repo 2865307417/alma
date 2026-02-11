@@ -352,9 +352,10 @@ export class TelegramBot {
         }
     }
 
-    async sendMessage(chatId: number, text: string, parseMode?: string): Promise<number | null> {
+    async sendMessage(chatId: number, text: string, parseMode?: string, replyToMessageId?: number): Promise<number | null> {
         const body: Record<string, unknown> = { chat_id: chatId, text: text.substring(0, 4096) };
         if (parseMode) body.parse_mode = parseMode;
+        if (replyToMessageId) body.reply_parameters = { message_id: replyToMessageId };
 
         const result: TelegramSendResult = await this.apiCall('sendMessage', body);
         if (result.ok && result.result) {

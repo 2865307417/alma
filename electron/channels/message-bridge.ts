@@ -827,6 +827,15 @@ Voice replies are also sent automatically. Keep responses concise since the user
      * Deliver the generation response to the user (text, voice, images).
      * Extracted to allow wrapping with a timeout.
      */
+    /**
+     * Send a message, auto-replying to the user's message in group chats.
+     */
+    private async sendReply(gen: ActiveGeneration, text: string): Promise<void> {
+        const isGroup = gen.chatId < 0;
+        const replyTo = isGroup ? gen.userMessageId : undefined;
+        await this.bot?.sendMessage(gen.chatId, text, undefined, replyTo);
+    }
+
     private async deliverResponse(gen: ActiveGeneration, threadId: string): Promise<void> {
         debugLog('[MessageBridge] deliverResponse for thread:', threadId, 'hasText:', !!gen.accumulatedText, 'textLen:', gen.accumulatedText?.length);
 
@@ -885,19 +894,19 @@ Voice replies are also sent automatically. Keep responses concise since the user
                 }
                 // Always send text alongside voice (if there's text left after image extraction)
                 if (text) {
-                    await this.bot?.sendMessage(gen.chatId, text).catch(() => {});
+                    await this.sendReply(gen, text).catch(() => {});
                 }
             } else if (cleanedText) {
                 // Text input → text reply
                 let text = cleanedText;
                 if (text.length > 4000) text = text.substring(0, 4000) + '\n\n... (truncated)';
-                await this.bot?.sendMessage(gen.chatId, text).catch(() => {});
+                await this.sendReply(gen, text).catch(() => {});
             }
         } else {
             // No text — images were already sent above by sendGeneratedImages if any exist
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             if (!(gen as any)._sentGeneratedImages) {
-                await this.bot?.sendMessage(gen.chatId, '✅ 完成（无文本输出）').catch(() => {});
+                await this.sendReply(gen, '✅ 完成（无文本输出）').catch(() => {});
             }
         }
     }
@@ -1009,7 +1018,7 @@ Voice replies are also sent automatically. Keep responses concise since the user
         const errorMsg = data.error || 'Unknown error';
         const text = gen.accumulatedText ? `${gen.accumulatedText}\n\n❌ 错误: ${errorMsg}` : `❌ 错误: ${errorMsg}`;
 
-        await this.bot?.sendMessage(gen.chatId, text).catch(() => {});
+        await this.sendReply(gen, text).catch(() => {});
 
         this.cleanupGeneration(data.threadId);
     }
