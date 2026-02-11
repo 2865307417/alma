@@ -352,31 +352,9 @@ export class MessageBridge {
 
             // Get thread to find model
             const thread = databaseService.getThreadById(threadId);
-            let model = thread?.model || defaultModel;
+            const model = thread?.model || defaultModel;
 
-            // Use tool model to detect if user wants image generation/editing
-            // If so, switch to an image-capable model (e.g., nano-banana)
-            let isImageGenMode = false;
-            try {
-                const needsImageModel = await this.detectImageIntent(text, imagePaths);
-                if (needsImageModel) {
-                    const { supportsImageOutput } = await import('../model-capabilities');
-                    const currentModelId = model?.split(':')[1] || model || '';
-                    const currentSupportsImageOutput = await supportsImageOutput(currentModelId, 'google');
-                    if (!currentSupportsImageOutput) {
-                        const imageModel = await this.findImageCapableModel();
-                        if (imageModel) {
-                            debugLog(`[MessageBridge] Intent: image gen/edit → switching to ${imageModel} (was: ${model})`);
-                            model = imageModel;
-                            isImageGenMode = true;
-                        }
-                    } else {
-                        isImageGenMode = true;
-                    }
-                }
-            } catch (err) {
-                debugLog('[MessageBridge] Image intent detection failed:', err);
-            }
+            // Image generation is now handled by the image-gen skill (no model switching needed)
 
             debugLog('[MessageBridge] model resolved:', { model, threadId, wsState: this.ws?.readyState });
 
@@ -448,8 +426,6 @@ Voice replies are also sent automatically. Keep responses concise since the user
                                     parts,
                                 },
                                 source: 'telegram',
-                                // Disable tools for image generation models — they should generate images directly
-                                ...(isImageGenMode ? { noTools: true, ephemeralModel: true } : {}),
                             },
                         })
                     );
