@@ -550,7 +550,7 @@ export class TelegramBot {
                 model: aiModel,
                 system: 'You determine if a group chat message is directed at an AI assistant named Alma. Answer ONLY "YES" or "NO". Be conservative — only YES if there are clear signals (follow-up to bot conversation, asking AI-type questions, using bot\'s name without @). Casual chatter between humans → NO.',
                 prompt,
-                maxOutputTokens: 5,
+                maxOutputTokens: 16,
             });
 
             const answer = result.text.trim().toUpperCase();
