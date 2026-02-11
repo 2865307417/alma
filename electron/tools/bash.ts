@@ -175,7 +175,7 @@ export const bashTool = tool<z.infer<typeof bashInputSchema>, z.infer<typeof bas
 
         // Get the current workspace root (from AsyncLocalStorage context)
         const cwd = getWorkspaceRoot();
-        console.log('[Bash] cwd:', cwd);
+        console.log('[Bash] cwd:', cwd, 'command:', command.substring(0, 200));
 
         // Determine if sandbox should be used
         // Sandbox is disabled by default, and can be enabled in settings

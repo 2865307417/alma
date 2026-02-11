@@ -16,9 +16,12 @@ Use the Bash tool to call the Gemini API directly. The model and API key are aut
 
 ## Generate an Image
 
+**IMPORTANT**: Copy this ENTIRE block as-is. Do not modify the python/curl parts.
+
 ```bash
-GEMINI_KEY=$(alma provider-key google)
-MODEL=$(alma image-model)
+# Get API key and model (try CLI first, fallback to curl)
+GEMINI_KEY=$(alma provider-key google 2>/dev/null || curl -s http://localhost:${API_SERVER_PORT:-23001}/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p.get('type')=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')" 2>/dev/null)
+MODEL=$(alma image-model 2>/dev/null || echo "gemini-2.5-flash-image")
 
 curl -s "https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
@@ -49,8 +52,8 @@ for i, part in enumerate(parts):
 
 For editing existing images, include the image as base64:
 ```bash
-GEMINI_KEY=$(alma provider-key google)
-MODEL=$(alma image-model)
+GEMINI_KEY=$(alma provider-key google 2>/dev/null || curl -s http://localhost:${API_SERVER_PORT:-23001}/api/providers | python3 -c "import sys,json; ps=[p for p in json.load(sys.stdin) if p.get('type')=='google' and p.get('apiKey')]; print(ps[0]['apiKey'] if ps else '')" 2>/dev/null)
+MODEL=$(alma image-model 2>/dev/null || echo "gemini-2.5-flash-image")
 BASE64=$(base64 -i /path/to/image.jpg)
 MIME="image/jpeg"
 
