@@ -67,8 +67,12 @@ export class TelegramBot {
     private allowedUserIds: Set<string>;
     // Recent message history per group chat for context-aware response detection
     private groupHistory: Map<number, GroupMessage[]> = new Map();
-    private static readonly GROUP_HISTORY_MAX = 10;
-    private static readonly GROUP_HISTORY_TTL_MS = 5 * 60 * 1000; // 5 minutes
+    private static readonly GROUP_HISTORY_MAX = 20;
+    private static readonly GROUP_HISTORY_TTL_MS = 30 * 60 * 1000; // 30 minutes
+    // Track last bot reply time per group for "cold chat" detection
+    private lastBotReplyTime: Map<number, number> = new Map();
+    // Track skipped (unresponded) messages per group
+    private skippedMessages: Map<number, GroupMessage[]> = new Map();
     private onMessage: (
         chatId: number,
         userId: number,
@@ -224,6 +228,11 @@ export class TelegramBot {
                 // Use AI to check if contextually directed at bot
                 const directed = await this.isDirectedAtBot(chatId, senderName, text);
                 if (!directed) {
+                    // Track as skipped for heartbeat review
+                    if (!this.skippedMessages.has(chatId)) this.skippedMessages.set(chatId, []);
+                    const skipped = this.skippedMessages.get(chatId)!;
+                    skipped.push({ from: senderName, text, isBot: false, timestamp: Date.now() });
+                    while (skipped.length > 20) skipped.shift();
                     return;
                 }
             }
@@ -346,6 +355,7 @@ export class TelegramBot {
         if (result.ok && result.result) {
             // Track bot replies in group history for context-aware detection
             this.addToGroupHistory(chatId, 'Alma', text.substring(0, 200), true);
+            this.lastBotReplyTime.set(chatId, Date.now());
             return result.result.message_id;
         }
 
@@ -498,6 +508,64 @@ export class TelegramBot {
             return `[Replying to your message: "${truncated}"]`;
         }
         return `[Replying to: "${truncated}"]`;
+    }
+
+    /**
+     * Get group chat status for heartbeat — returns groups with pending activity.
+     * The heartbeat/cron can use this to decide if Alma should chime in.
+     */
+    getGroupChatStatus(): Array<{
+        chatId: number;
+        skippedCount: number;
+        recentMessages: GroupMessage[];
+        lastBotReply: number | null;
+        minutesSinceLastBotReply: number | null;
+        minutesSinceLastMessage: number | null;
+    }> {
+        const now = Date.now();
+        const result: Array<{
+            chatId: number;
+            skippedCount: number;
+            recentMessages: GroupMessage[];
+            lastBotReply: number | null;
+            minutesSinceLastBotReply: number | null;
+            minutesSinceLastMessage: number | null;
+        }> = [];
+
+        // Check all groups with any history
+        const allGroupIds = new Set([...this.groupHistory.keys(), ...this.skippedMessages.keys()]);
+
+        for (const chatId of allGroupIds) {
+            const history = this.groupHistory.get(chatId) || [];
+            const skipped = this.skippedMessages.get(chatId) || [];
+            const lastBotReply = this.lastBotReplyTime.get(chatId) || null;
+            const lastMsg = history.length > 0 ? history[history.length - 1].timestamp : null;
+
+            result.push({
+                chatId,
+                skippedCount: skipped.length,
+                recentMessages: history.slice(-10),
+                lastBotReply,
+                minutesSinceLastBotReply: lastBotReply ? Math.floor((now - lastBotReply) / 60000) : null,
+                minutesSinceLastMessage: lastMsg ? Math.floor((now - lastMsg) / 60000) : null,
+            });
+        }
+
+        return result;
+    }
+
+    /**
+     * Clear skipped messages for a group after heartbeat processes them.
+     */
+    clearSkippedMessages(chatId: number): void {
+        this.skippedMessages.delete(chatId);
+    }
+
+    /**
+     * Send a proactive message to a group (for heartbeat-initiated engagement).
+     */
+    async sendProactiveMessage(chatId: number, text: string): Promise<number | null> {
+        return this.sendMessage(chatId, text);
     }
 
     private sleep(ms: number): Promise<void> {

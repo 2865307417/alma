@@ -122,6 +122,10 @@ export class MessageBridge {
         return this.bot?.isRunning() ?? false;
     }
 
+    getGroupChatStatus() {
+        return this.bot?.getGroupChatStatus() ?? [];
+    }
+
     updateSettings(settings: TelegramSettings, port: number): void {
         this.settings = settings;
         this.port = port;

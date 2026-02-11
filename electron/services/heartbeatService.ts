@@ -40,6 +40,17 @@ export class HeartbeatService {
     private lastHeartbeatTime: number = 0;
     // Callback to send messages to Telegram
     private sendToTelegram: ((chatId: string, text: string) => Promise<void>) | null = null;
+    // Callback to get group chat status from TelegramBot
+    private getGroupStatus:
+        | (() => Array<{
+              chatId: number;
+              skippedCount: number;
+              recentMessages: Array<{ from: string; text: string; isBot: boolean; timestamp: number }>;
+              lastBotReply: number | null;
+              minutesSinceLastBotReply: number | null;
+              minutesSinceLastMessage: number | null;
+          }>)
+        | null = null;
 
     constructor(port: number) {
         this.port = port;
@@ -83,6 +94,10 @@ export class HeartbeatService {
      */
     setSendToTelegram(fn: (chatId: string, text: string) => Promise<void>): void {
         this.sendToTelegram = fn;
+    }
+
+    setGetGroupStatus(fn: typeof this.getGroupStatus): void {
+        this.getGroupStatus = fn;
     }
 
     /**
@@ -272,7 +287,43 @@ export class HeartbeatService {
         }
 
         const prompt = this.config.prompt || DEFAULT_HEARTBEAT_PROMPT;
-        const messageText = heartbeatMd ? `${prompt}\n\n---\nHEARTBEAT.md content:\n${heartbeatMd}` : prompt;
+        // Gather group chat status for heartbeat context
+        let groupStatusText = '';
+        if (this.getGroupStatus) {
+            try {
+                const groups = this.getGroupStatus();
+                const activeGroups = groups.filter(g => g.recentMessages.length > 0 || g.skippedCount > 0);
+                if (activeGroups.length > 0) {
+                    const parts: string[] = [];
+                    for (const g of activeGroups) {
+                        const lines: string[] = [`Group chat ${g.chatId}:`];
+                        if (g.skippedCount > 0) {
+                            lines.push(`  ${g.skippedCount} unresponded messages`);
+                        }
+                        if (g.minutesSinceLastBotReply !== null) {
+                            lines.push(`  Last bot reply: ${g.minutesSinceLastBotReply}min ago`);
+                        } else {
+                            lines.push(`  Bot hasn't replied in this group yet`);
+                        }
+                        if (g.minutesSinceLastMessage !== null) {
+                            lines.push(`  Last message: ${g.minutesSinceLastMessage}min ago`);
+                        }
+                        if (g.recentMessages.length > 0) {
+                            lines.push(`  Recent messages:`);
+                            for (const m of g.recentMessages.slice(-5)) {
+                                lines.push(`    ${m.isBot ? '[Alma]' : `[${m.from}]`}: ${m.text.substring(0, 100)}`);
+                            }
+                        }
+                        parts.push(lines.join('\n'));
+                    }
+                    groupStatusText = `\n\n---\nGROUP CHAT STATUS:\n${parts.join('\n\n')}\n\nIf there are unresponded messages worth replying to, or the group has been quiet for a while and you want to engage, use the Telegram send tool to send a message to the group chat ID. Be natural — don't force it. If nothing needs attention, skip.`;
+                }
+            } catch (err) {
+                console.error('[Heartbeat] Failed to get group status:', err);
+            }
+        }
+
+        const messageText = heartbeatMd ? `${prompt}\n\n---\nHEARTBEAT.md content:\n${heartbeatMd}${groupStatusText}` : `${prompt}${groupStatusText}`;
 
         // Get the thread's model
         const thread = databaseService.getThreadById(threadId);

@@ -16188,6 +16188,11 @@ ${result.logs}
                 });
             }
 
+            // Wire up group chat status for heartbeat
+            if (this.messageBridge) {
+                this.heartbeatService.setGetGroupStatus(() => this.messageBridge?.getGroupChatStatus() ?? []);
+            }
+
             this.heartbeatService.start();
         } catch (err) {
             console.error('[HeartbeatService] Init error:', err);
