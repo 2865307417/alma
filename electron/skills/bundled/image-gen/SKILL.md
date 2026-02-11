@@ -8,7 +8,7 @@ allowed-tools:
 
 # Image Generation & Editing Skill
 
-Generate and edit images using Google's Gemini image generation API (nano-banana / gemini-2.5-flash-image).
+Generate and edit images using Google's Gemini image generation API (nano-banana / gemini-3-pro-image-preview).
 
 ## How It Works
 
@@ -26,7 +26,7 @@ GEMINI_KEY=$(alma provider-key google)
 ```bash
 GEMINI_KEY=$(alma provider-key google)
 
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=$GEMINI_KEY" \
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
     "contents": [{"parts": [{"text": "YOUR PROMPT HERE"}]}],
@@ -59,7 +59,7 @@ GEMINI_KEY=$(alma provider-key google)
 BASE64=$(base64 -i /path/to/image.jpg)
 MIME="image/jpeg"
 
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=$GEMINI_KEY" \
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d "{
     \"contents\": [{\"parts\": [
