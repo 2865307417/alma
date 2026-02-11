@@ -27,7 +27,12 @@ function getEnhancedEnv(): NodeJS.ProcessEnv {
     const envPath = process.env.PATH || '';
     const dirsToAdd = [...almaDirs, appBinDir].filter(d => !envPath.includes(d));
     const enhancedPath = dirsToAdd.length > 0 ? `${dirsToAdd.join(sep)}${sep}${envPath}` : envPath;
-    return { ...process.env, PATH: enhancedPath };
+    return {
+        ...process.env,
+        PATH: enhancedPath,
+        // Pass API port to alma CLI so it can find the server
+        ...(process.env.API_SERVER_PORT ? { ALMA_API_URL: `http://localhost:${process.env.API_SERVER_PORT}` } : {}),
+    };
 }
 
 const OUTPUT_LIMIT = 200_000;
