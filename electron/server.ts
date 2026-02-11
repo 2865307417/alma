@@ -6780,6 +6780,21 @@ export class APIServer {
                 return res.status(400).json({ error: 'Invalid settings data' });
             }
 
+            // Validate defaultModel — reject image-only models
+            // Validate defaultModel — reject image-only models
+            const imageModelPatterns = ['nano-banana', 'imagen', 'image-generation', 'dall-e', 'stable-diffusion'];
+            const modelPaths = [
+                { key: 'chat.defaultModel', val: settingsData?.chat?.defaultModel },
+                { key: 'telegram.defaultModel', val: settingsData?.telegram?.defaultModel },
+            ];
+            for (const { key, val } of modelPaths) {
+                if (typeof val === 'string' && imageModelPatterns.some(p => val.toLowerCase().includes(p))) {
+                    return res.status(400).json({
+                        error: `Cannot set ${key} to an image generation model. Use the image-gen skill instead.`,
+                    });
+                }
+            }
+
             // Check if embedding model needs rebuild before saving
             let needsEmbeddingRebuild = false;
             const stats = memoryService.getStats();
