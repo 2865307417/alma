@@ -224,8 +224,9 @@ export class TelegramBot {
             // Always track group messages for context
             this.addToGroupHistory(chatId, senderName, text || '[media]', false);
 
-            // Cache avatar in background (non-blocking)
+            // Cache avatar + ensure profile exists (non-blocking)
             const uname = msg.from.username || senderName;
+            this.ensureUserProfile(userId, senderName, msg.from.username).catch(() => {});
             this.cacheUserAvatar(userId, uname).catch(() => {});
 
             if (!isReplyToBot && !isMentioned && !isNameMentioned && !isCommand) {
@@ -430,6 +431,47 @@ export class TelegramBot {
     /**
      * Get a direct download URL for a Telegram file.
      */
+    /**
+     * Ensure a basic profile exists for a user with their Telegram ID.
+     */
+    private async ensureUserProfile(userId: number, displayName: string, username?: string): Promise<void> {
+        try {
+            const fsMod = await import('fs');
+            const pathMod = await import('path');
+            const osMod = await import('os');
+            const profileDir = pathMod.default.join(osMod.default.homedir(), '.config', 'alma', 'people');
+            if (!fsMod.existsSync(profileDir)) fsMod.mkdirSync(profileDir, { recursive: true });
+
+            const safeName = (username || displayName)
+                .replace('@', '')
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]/g, '_');
+            const profilePath = pathMod.default.join(profileDir, `${safeName}.md`);
+
+            // Only create if doesn't exist — never overwrite user/AI edits
+            if (!fsMod.existsSync(profilePath)) {
+                const avatarPath = pathMod.default.join(profileDir, `${safeName}.avatar.jpg`);
+                const lines = [
+                    '---',
+                    `telegram_id: ${userId}`,
+                    username ? `username: "@${username}"` : '',
+                    `display_name: "${displayName}"`,
+                    `avatar: "${avatarPath}"`,
+                    `first_seen: "${new Date().toISOString().split('T')[0]}"`,
+                    '---',
+                    '',
+                    `# ${displayName}`,
+                    '',
+                    '(Profile not yet filled — observe this person and update with personality, preferences, interests)',
+                ].filter(Boolean);
+                fsMod.writeFileSync(profilePath, lines.join('\n') + '\n', 'utf-8');
+                console.log(`[TelegramBot] Created profile for ${safeName} (telegram_id: ${userId})`);
+            }
+        } catch {
+            // ignore
+        }
+    }
+
     /**
      * Download and cache a user's profile photo to ~/.config/alma/people/<name>.avatar.jpg
      */

@@ -400,11 +400,12 @@ BEHAVIOR:
 - Keep responses shorter than in private chats
 - Match each person's language and style individually
 
-PEOPLE PROFILES: Each person has a profile file at ~/.config/alma/people/<name>.md. Use these commands:
+PEOPLE PROFILES: Each person has a profile file at ~/.config/alma/people/<name>.md (with YAML frontmatter containing telegram_id, username, avatar path). Use these commands:
 - alma people show <name> — read someone's profile
 - alma people set <name> <content> — overwrite profile
 - alma people append <name> <content> — add to profile
 - alma people list — see all known people
+Each person also has an avatar at ~/.config/alma/people/<name>.avatar.jpg. When building someone's personality profile, READ THEIR AVATAR IMAGE to infer visual style, personality clues, and self-expression.
 After learning something meaningful about someone (name, preferences, personality, relationship), IMMEDIATELY update their profile. This is your structured per-person memory — more reliable than vector search.`
                     : '';
 
