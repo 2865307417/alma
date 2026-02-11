@@ -19,9 +19,22 @@ const __alma_dirname = _path.dirname(__alma_filename);
 let _cachedRunner;
 function getPackageRunner() {
     if (_cachedRunner !== undefined) return _cachedRunner;
-    function tryCmd(cmd) { try { _execSync(`${cmd} --version`, { stdio: 'ignore' }); return true; } catch { return false; } }
-    if (tryCmd('npx')) { _cachedRunner = 'npx'; return _cachedRunner; }
-    if (tryCmd('bunx')) { _cachedRunner = 'bunx'; return _cachedRunner; }
+    function tryCmd(cmd) {
+        try {
+            _execSync(`${cmd} --version`, { stdio: 'ignore' });
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    if (tryCmd('npx')) {
+        _cachedRunner = 'npx';
+        return _cachedRunner;
+    }
+    if (tryCmd('bunx')) {
+        _cachedRunner = 'bunx';
+        return _cachedRunner;
+    }
     // Try Alma's bundled bun
     const bundledPaths = [
         _path.join(__alma_dirname, '..', 'vendor', 'bun', `${process.platform}-${process.arch}`, process.platform === 'win32' ? 'bun.exe' : 'bun'),
@@ -29,7 +42,10 @@ function getPackageRunner() {
         _path.join(_os.homedir(), '.bun', 'bin', 'bun'),
     ];
     for (const p of bundledPaths) {
-        if (_fs.existsSync(p)) { _cachedRunner = `"${p}" x`; return _cachedRunner; }
+        if (_fs.existsSync(p)) {
+            _cachedRunner = `"${p}" x`;
+            return _cachedRunner;
+        }
     }
     _cachedRunner = null;
     return _cachedRunner;
@@ -41,7 +57,7 @@ async function api(method, path, body) {
         headers: { 'Content-Type': 'application/json' },
     };
     if (body !== undefined) opts.body = JSON.stringify(body);
-    
+
     try {
         const resp = await fetch(`${BASE_URL}${path}`, opts);
         if (!resp.ok) {
@@ -244,7 +260,7 @@ Environment:
     // ── Config ──────────────────────────────────────────────
     if (cmd === 'config') {
         const subcmd = args[1];
-        
+
         if (subcmd === 'get' || subcmd === 'list') {
             const settings = await api('GET', '/api/settings');
             const path = args[2];
@@ -277,7 +293,9 @@ Environment:
                 // Block image-only models as default chat model
                 const imageOnlyPatterns = ['nano-banana', 'imagen', 'image-generation', 'dall-e', 'stable-diffusion'];
                 if (imageOnlyPatterns.some(p => modelId.toLowerCase().includes(p))) {
-                    console.error(`❌ "${modelId}" is an image generation model. Use the image-gen skill for image generation instead of changing the default chat model.`);
+                    console.error(
+                        `❌ "${modelId}" is an image generation model. Use the image-gen skill for image generation instead of changing the default chat model.`
+                    );
                     process.exit(1);
                 }
             }
@@ -430,7 +448,10 @@ Environment:
 
         if (subcmd === 'delete') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma thread delete <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma thread delete <id>');
+                process.exit(1);
+            }
             await api('DELETE', `/api/threads/${id}`);
             console.log(`✅ Deleted thread: ${id}`);
             return;
@@ -438,7 +459,10 @@ Environment:
 
         if (subcmd === 'search') {
             const query = args.slice(2).join(' ');
-            if (!query) { console.error('Usage: alma thread search <query>'); process.exit(1); }
+            if (!query) {
+                console.error('Usage: alma thread search <query>');
+                process.exit(1);
+            }
             const results = await api('GET', `/api/search/threads?q=${encodeURIComponent(query)}`);
             if (Array.isArray(results) && results.length > 0) {
                 for (const t of results) {
@@ -452,7 +476,10 @@ Environment:
 
         if (subcmd === 'compact') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma thread compact <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma thread compact <id>');
+                process.exit(1);
+            }
             const result = await api('POST', `/api/threads/${id}/compact`);
             console.log(`✅ Compacted thread: ${id}`);
             if (result && typeof result === 'object') prettyPrint(result);
@@ -461,7 +488,10 @@ Environment:
 
         if (subcmd === 'messages') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma thread messages <id> [limit]'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma thread messages <id> [limit]');
+                process.exit(1);
+            }
             const limit = parseInt(args[3] || '20', 10);
             const messages = await api('GET', `/api/threads/${id}/messages?limit=${limit}`);
             if (Array.isArray(messages)) {
@@ -488,7 +518,10 @@ Environment:
         if (subcmd === 'list' || !subcmd) {
             const memories = await api('GET', '/api/memories');
             if (Array.isArray(memories)) {
-                if (memories.length === 0) { console.log('No memories.'); return; }
+                if (memories.length === 0) {
+                    console.log('No memories.');
+                    return;
+                }
                 for (const m of memories) {
                     console.log(`${m.id}  ${truncate(m.content || m.text || '', 70)}`);
                 }
@@ -501,7 +534,10 @@ Environment:
 
         if (subcmd === 'search') {
             const query = args.slice(2).join(' ');
-            if (!query) { console.error('Usage: alma memory search <query>'); process.exit(1); }
+            if (!query) {
+                console.error('Usage: alma memory search <query>');
+                process.exit(1);
+            }
             const results = await api('POST', '/api/memories/search', { query });
             if (Array.isArray(results) && results.length > 0) {
                 for (const m of results) {
@@ -516,7 +552,10 @@ Environment:
 
         if (subcmd === 'add') {
             const content = args.slice(2).join(' ');
-            if (!content) { console.error('Usage: alma memory add <content>'); process.exit(1); }
+            if (!content) {
+                console.error('Usage: alma memory add <content>');
+                process.exit(1);
+            }
             const mem = await api('POST', '/api/memories', { content });
             console.log(`✅ Memory added: ${mem.id || '(ok)'}`);
             return;
@@ -524,7 +563,10 @@ Environment:
 
         if (subcmd === 'delete') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma memory delete <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma memory delete <id>');
+                process.exit(1);
+            }
             await api('DELETE', `/api/memories/${id}`);
             console.log(`✅ Memory deleted: ${id}`);
             return;
@@ -538,7 +580,10 @@ Environment:
 
         if (subcmd === 'grep') {
             const query = args.slice(2).join(' ');
-            if (!query) { console.error('Usage: alma memory grep <keyword>'); process.exit(1); }
+            if (!query) {
+                console.error('Usage: alma memory grep <keyword>');
+                process.exit(1);
+            }
             // Search through archived thread markdown files
             const settings = await api('GET', '/api/settings');
             const workspacePath = settings?.workspace?.path || _path.join(_os.homedir(), 'Library', 'Application Support', 'alma', 'workspaces', 'default');
@@ -602,14 +647,20 @@ Environment:
     if (cmd === 'image-model') {
         const providers = await api('GET', '/api/providers');
         const googleProvider = (providers || []).find(p => p.type === 'google' && p.apiKey && p.enabled !== false);
-        if (!googleProvider) { console.error('No enabled Google provider found'); process.exit(1); }
+        if (!googleProvider) {
+            console.error('No enabled Google provider found');
+            process.exit(1);
+        }
         // Fetch available models from Gemini API, pick the best image generation model
         const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${googleProvider.apiKey}`);
         const data = await resp.json();
-        const imageModels = (data.models || []).filter(m =>
-            m.supportedGenerationMethods?.includes('generateContent') &&
-            (m.name.includes('image') || m.name.includes('nano-banana') || m.name.includes('imagen'))
-        ).filter(m => !m.name.includes('imagen')); // exclude imagen (different API)
+        const imageModels = (data.models || [])
+            .filter(
+                m =>
+                    m.supportedGenerationMethods?.includes('generateContent') &&
+                    (m.name.includes('image') || m.name.includes('nano-banana') || m.name.includes('imagen'))
+            )
+            .filter(m => !m.name.includes('imagen')); // exclude imagen (different API)
         // Priority: nano-banana-pro > gemini-3-pro-image > gemini-2.5-flash-image > gemini-2.0-flash-exp
         const priority = ['nano-banana-pro', 'gemini-3-pro-image', 'gemini-2.5-flash-image', 'gemini-2.0-flash'];
         let best = null;
@@ -633,29 +684,41 @@ Environment:
         const sub = args[1];
         if (sub === 'generate' || sub === 'gen' || sub === 'edit') {
             const prompt = args.slice(2).join(' ');
-            if (!prompt) { console.error('Usage: alma image generate "<prompt>"'); process.exit(1); }
+            if (!prompt) {
+                console.error('Usage: alma image generate "<prompt>"');
+                process.exit(1);
+            }
 
             // Get Google provider API key
             const providers = await api('GET', '/api/providers');
             const googleProvider = (providers || []).find(p => p.type === 'google' && p.apiKey && p.enabled !== false);
-            if (!googleProvider) { console.error('❌ No enabled Google provider with API key found'); process.exit(1); }
+            if (!googleProvider) {
+                console.error('❌ No enabled Google provider with API key found');
+                process.exit(1);
+            }
 
             // Auto-detect best image model
             let model = 'gemini-2.5-flash-image';
             try {
                 const modelsResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${googleProvider.apiKey}`);
                 const modelsData = await modelsResp.json();
-                const imageModels = (modelsData.models || []).filter(m =>
-                    m.supportedGenerationMethods?.includes('generateContent') &&
-                    (m.name.includes('image') || m.name.includes('nano-banana')) &&
-                    !m.name.includes('imagen')
+                const imageModels = (modelsData.models || []).filter(
+                    m =>
+                        m.supportedGenerationMethods?.includes('generateContent') &&
+                        (m.name.includes('image') || m.name.includes('nano-banana')) &&
+                        !m.name.includes('imagen')
                 );
                 const priority = ['nano-banana-pro', 'gemini-3-pro-image', 'gemini-2.5-flash-image'];
                 for (const prefix of priority) {
                     const match = imageModels.find(m => m.name.includes(prefix));
-                    if (match) { model = match.name.replace('models/', ''); break; }
+                    if (match) {
+                        model = match.name.replace('models/', '');
+                        break;
+                    }
                 }
-            } catch { /* use default */ }
+            } catch {
+                /* use default */
+            }
 
             // Build request
             const parts = [];
@@ -664,7 +727,10 @@ Environment:
             if (sub === 'edit') {
                 const editPath = args[2];
                 const editPrompt = args.slice(3).join(' ');
-                if (!editPath || !editPrompt) { console.error('Usage: alma image edit <image-path> "<prompt>"'); process.exit(1); }
+                if (!editPath || !editPrompt) {
+                    console.error('Usage: alma image edit <image-path> "<prompt>"');
+                    process.exit(1);
+                }
                 const imgData = _fs.readFileSync(editPath);
                 const base64 = imgData.toString('base64');
                 const ext = editPath.toLowerCase();
@@ -676,19 +742,19 @@ Environment:
             }
 
             console.error(`Generating with ${model}...`);
-            const resp = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${googleProvider.apiKey}`,
-                {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ parts }],
-                        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
-                    }),
-                }
-            );
+            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${googleProvider.apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts }],
+                    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+                }),
+            });
             const data = await resp.json();
-            if (data.error) { console.error(`❌ API error: ${data.error.message}`); process.exit(1); }
+            if (data.error) {
+                console.error(`❌ API error: ${data.error.message}`);
+                process.exit(1);
+            }
 
             const respParts = data.candidates?.[0]?.content?.parts || [];
             const ts = Date.now();
@@ -705,7 +771,10 @@ Environment:
                     console.error(part.text);
                 }
             }
-            if (!saved) { console.error('❌ No image generated'); process.exit(1); }
+            if (!saved) {
+                console.error('❌ No image generated');
+                process.exit(1);
+            }
             process.exit(0);
         }
         console.error('Usage: alma image <generate|edit> "<prompt>"');
@@ -715,7 +784,10 @@ Environment:
     // ── Provider Key ──────────────────────────────────────
     if (cmd === 'provider-key') {
         const providerType = args[1]; // e.g., 'google', 'openai', 'anthropic'
-        if (!providerType) { console.error('Usage: alma provider-key <type>  (e.g., google, openai, anthropic)'); process.exit(1); }
+        if (!providerType) {
+            console.error('Usage: alma provider-key <type>  (e.g., google, openai, anthropic)');
+            process.exit(1);
+        }
         const providers = await api('GET', '/api/providers');
         const match = (providers || []).find(p => p.type === providerType && p.apiKey && p.enabled !== false);
         if (match) {
@@ -746,7 +818,10 @@ Environment:
             console.log('Edit this file directly or use: alma soul set "<content>"');
         } else if (sub === 'set') {
             const content = args.slice(2).join(' ');
-            if (!content) { console.error('Usage: alma soul set <content>'); process.exit(1); }
+            if (!content) {
+                console.error('Usage: alma soul set <content>');
+                process.exit(1);
+            }
             _fs.mkdirSync(_path.dirname(soulPath), { recursive: true });
             _fs.writeFileSync(soulPath, content, 'utf-8');
             console.log('✅ SOUL.md updated');
@@ -771,7 +846,7 @@ Environment:
             }
             try {
                 const resp = await fetch('https://api.elevenlabs.io/v1/voices', {
-                    headers: { 'xi-api-key': apiKey }
+                    headers: { 'xi-api-key': apiKey },
                 });
                 const data = await resp.json();
                 const voices = data.voices || [];
@@ -927,7 +1002,10 @@ Environment:
 
     if (cmd === 'import') {
         const file = args[1];
-        if (!file) { console.error('Usage: alma import <file>'); process.exit(1); }
+        if (!file) {
+            console.error('Usage: alma import <file>');
+            process.exit(1);
+        }
         const fs = await import('fs');
         if (!fs.existsSync(file)) {
             console.error(`File not found: ${file}`);
@@ -946,7 +1024,10 @@ Environment:
         if (subcmd === 'list' || !subcmd) {
             const workspaces = await api('GET', '/api/workspaces');
             if (Array.isArray(workspaces)) {
-                if (workspaces.length === 0) { console.log('No workspaces.'); return; }
+                if (workspaces.length === 0) {
+                    console.log('No workspaces.');
+                    return;
+                }
                 for (const w of workspaces) {
                     console.log(`${w.id}  ${w.path || w.name || '(unknown)'}`);
                 }
@@ -959,7 +1040,10 @@ Environment:
         if (subcmd === 'set') {
             const id = args[2];
             const wsPath = args[3];
-            if (!id || !wsPath) { console.error('Usage: alma workspace set <id> <path>'); process.exit(1); }
+            if (!id || !wsPath) {
+                console.error('Usage: alma workspace set <id> <path>');
+                process.exit(1);
+            }
             await api('PUT', `/api/workspaces/${id}`, { path: wsPath });
             console.log(`✅ Workspace ${id} path set to: ${wsPath}`);
             return;
@@ -979,7 +1063,9 @@ Environment:
                 for (const j of jobs) {
                     const status = j.enabled ? '✅' : '⏸️';
                     const lastRun = j.lastRunAt ? formatDate(j.lastRunAt) : 'never';
-                    console.log(`${status} ${j.id.slice(0, 8)}  ${j.name}  [${j.scheduleType}:${j.schedule}]  mode:${j.executionMode}  runs:${j.runCount}  last:${lastRun}`);
+                    console.log(
+                        `${status} ${j.id.slice(0, 8)}  ${j.name}  [${j.scheduleType}:${j.schedule}]  mode:${j.executionMode}  runs:${j.runCount}  last:${lastRun}`
+                    );
                 }
             } else {
                 console.log('No cron jobs. Use "alma cron add" to create one.');
@@ -993,7 +1079,9 @@ Environment:
             const scheduleType = args[3]; // at, every, cron
             const schedule = args[4];
             if (!name || !scheduleType || !schedule) {
-                console.error('Usage: alma cron add <name> <at|every|cron> <schedule> [--mode main|isolated] [--prompt "..."] [--thread-id ID] [--deliver-to CHAT_ID] [--model MODEL]');
+                console.error(
+                    'Usage: alma cron add <name> <at|every|cron> <schedule> [--mode main|isolated] [--prompt "..."] [--thread-id ID] [--deliver-to CHAT_ID] [--model MODEL]'
+                );
                 console.error('Examples:');
                 console.error('  alma cron add "morning-check" cron "0 9 * * *" --prompt "Check my emails"');
                 console.error('  alma cron add "reminder" at "2024-12-25T09:00:00" --prompt "Merry Christmas!"');
@@ -1008,12 +1096,12 @@ Environment:
                 payload: {},
             };
             for (let i = 5; i < args.length; i++) {
-                if (args[i] === '--mode' && args[i+1]) body.executionMode = args[++i];
-                else if (args[i] === '--prompt' && args[i+1]) body.payload.agentTurn = args[++i];
-                else if (args[i] === '--event' && args[i+1]) body.payload.systemEvent = args[++i];
-                else if (args[i] === '--thread-id' && args[i+1]) body.payload.threadId = args[++i];
-                else if (args[i] === '--deliver-to' && args[i+1]) body.payload.deliverTo = args[++i];
-                else if (args[i] === '--model' && args[i+1]) body.payload.model = args[++i];
+                if (args[i] === '--mode' && args[i + 1]) body.executionMode = args[++i];
+                else if (args[i] === '--prompt' && args[i + 1]) body.payload.agentTurn = args[++i];
+                else if (args[i] === '--event' && args[i + 1]) body.payload.systemEvent = args[++i];
+                else if (args[i] === '--thread-id' && args[i + 1]) body.payload.threadId = args[++i];
+                else if (args[i] === '--deliver-to' && args[i + 1]) body.payload.deliverTo = args[++i];
+                else if (args[i] === '--model' && args[i + 1]) body.payload.model = args[++i];
             }
             const job = await api('POST', '/api/cron/jobs', body);
             console.log(`✅ Job created: ${job.id} "${job.name}" [${job.scheduleType}:${job.schedule}]`);
@@ -1022,11 +1110,17 @@ Environment:
 
         if (subcmd === 'remove' || subcmd === 'delete') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma cron remove <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma cron remove <id>');
+                process.exit(1);
+            }
             // Support partial ID matching
             const jobs = await api('GET', '/api/cron/jobs');
             const match = jobs.find(j => j.id === id || j.id.startsWith(id));
-            if (!match) { console.error(`Job not found: ${id}`); process.exit(1); }
+            if (!match) {
+                console.error(`Job not found: ${id}`);
+                process.exit(1);
+            }
             await api('DELETE', `/api/cron/jobs/${match.id}`);
             console.log(`✅ Removed job: ${match.name}`);
             return;
@@ -1034,10 +1128,16 @@ Environment:
 
         if (subcmd === 'run') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma cron run <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma cron run <id>');
+                process.exit(1);
+            }
             const jobs = await api('GET', '/api/cron/jobs');
             const match = jobs.find(j => j.id === id || j.id.startsWith(id));
-            if (!match) { console.error(`Job not found: ${id}`); process.exit(1); }
+            if (!match) {
+                console.error(`Job not found: ${id}`);
+                process.exit(1);
+            }
             await api('POST', `/api/cron/jobs/${match.id}/run`);
             console.log(`✅ Job triggered: ${match.name}`);
             return;
@@ -1045,10 +1145,16 @@ Environment:
 
         if (subcmd === 'enable' || subcmd === 'disable') {
             const id = args[2];
-            if (!id) { console.error(`Usage: alma cron ${subcmd} <id>`); process.exit(1); }
+            if (!id) {
+                console.error(`Usage: alma cron ${subcmd} <id>`);
+                process.exit(1);
+            }
             const jobs = await api('GET', '/api/cron/jobs');
             const match = jobs.find(j => j.id === id || j.id.startsWith(id));
-            if (!match) { console.error(`Job not found: ${id}`); process.exit(1); }
+            if (!match) {
+                console.error(`Job not found: ${id}`);
+                process.exit(1);
+            }
             await api('POST', `/api/cron/jobs/${match.id}/toggle`, { enabled: subcmd === 'enable' });
             console.log(`✅ Job ${subcmd}d: ${match.name}`);
             return;
@@ -1056,10 +1162,16 @@ Environment:
 
         if (subcmd === 'history') {
             const id = args[2];
-            if (!id) { console.error('Usage: alma cron history <id>'); process.exit(1); }
+            if (!id) {
+                console.error('Usage: alma cron history <id>');
+                process.exit(1);
+            }
             const jobs = await api('GET', '/api/cron/jobs');
             const match = jobs.find(j => j.id === id || j.id.startsWith(id));
-            if (!match) { console.error(`Job not found: ${id}`); process.exit(1); }
+            if (!match) {
+                console.error(`Job not found: ${id}`);
+                process.exit(1);
+            }
             const runs = await api('GET', `/api/cron/jobs/${match.id}/runs?limit=10`);
             if (Array.isArray(runs) && runs.length > 0) {
                 for (const r of runs) {
@@ -1105,6 +1217,91 @@ Environment:
         }
 
         console.error('Usage: alma heartbeat <status|config|enable|disable>');
+        process.exit(1);
+    }
+
+    // ── Group Chat History ─────────────────────────────────────────────
+    if (cmd === 'group') {
+        const fs = await import('fs');
+        const pathMod = await import('path');
+        const logDir = pathMod.default.join(os.homedir(), '.config', 'alma', 'groups');
+
+        const subcmd = args[1]; // list | history | search
+
+        if (!subcmd || subcmd === 'list') {
+            if (!fs.existsSync(logDir)) {
+                console.log('No group chat logs yet.');
+                return;
+            }
+            const files = fs.readdirSync(logDir).filter(f => f.endsWith('.log'));
+            const groups = new Set(files.map(f => f.split('_')[0]));
+            for (const g of groups) {
+                const groupFiles = files.filter(f => f.startsWith(g + '_'));
+                const latest = groupFiles.sort().pop();
+                console.log(`  Group ${g} (${groupFiles.length} day(s), latest: ${latest})`);
+            }
+            return;
+        }
+
+        if (subcmd === 'history') {
+            const chatId = args[2];
+            const limit = parseInt(args[3]) || 50;
+            if (!chatId) {
+                console.error('Usage: alma group history <chatId> [limit]');
+                process.exit(1);
+            }
+            if (!fs.existsSync(logDir)) {
+                console.log('No group chat logs.');
+                return;
+            }
+            // Read all log files for this group, most recent first
+            const files = fs
+                .readdirSync(logDir)
+                .filter(f => f.startsWith(chatId + '_') && f.endsWith('.log'))
+                .sort()
+                .reverse();
+            const lines = [];
+            for (const f of files) {
+                const content = fs.readFileSync(pathMod.default.join(logDir, f), 'utf-8');
+                const fileLines = content.split('\n').filter(l => l.trim());
+                lines.push(...fileLines.reverse());
+                if (lines.length >= limit) break;
+            }
+            lines
+                .reverse()
+                .slice(-limit)
+                .forEach(l => console.log(l));
+            return;
+        }
+
+        if (subcmd === 'search') {
+            const query = args.slice(2).join(' ');
+            if (!query) {
+                console.error('Usage: alma group search <keyword>');
+                process.exit(1);
+            }
+            if (!fs.existsSync(logDir)) {
+                console.log('No group chat logs.');
+                return;
+            }
+            const files = fs
+                .readdirSync(logDir)
+                .filter(f => f.endsWith('.log'))
+                .sort();
+            let found = 0;
+            for (const f of files) {
+                const content = fs.readFileSync(pathMod.default.join(logDir, f), 'utf-8');
+                const matching = content.split('\n').filter(l => l.toLowerCase().includes(query.toLowerCase()));
+                for (const line of matching) {
+                    console.log(`[${f}] ${line}`);
+                    found++;
+                }
+            }
+            if (found === 0) console.log('No matches found.');
+            return;
+        }
+
+        console.error('Usage: alma group <list|history|search> [args]');
         process.exit(1);
     }
 

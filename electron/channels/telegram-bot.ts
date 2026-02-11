@@ -644,6 +644,27 @@ export class TelegramBot {
         while (history.length > TelegramBot.GROUP_HISTORY_MAX) {
             history.shift();
         }
+
+        // Persist to log file for CLI access
+        this.appendToGroupLog(chatId, from, text, isBot, now).catch(() => {});
+    }
+
+    private async appendToGroupLog(chatId: number, from: string, text: string, isBot: boolean, timestamp: number): Promise<void> {
+        try {
+            const fsMod = await import('fs');
+            const pathMod = await import('path');
+            const osMod = await import('os');
+            const logDir = pathMod.default.join(osMod.default.homedir(), '.config', 'alma', 'groups');
+            if (!fsMod.existsSync(logDir)) fsMod.mkdirSync(logDir, { recursive: true });
+
+            const date = new Date(timestamp).toISOString().split('T')[0];
+            const time = new Date(timestamp).toISOString().split('T')[1].substring(0, 8);
+            const logFile = pathMod.default.join(logDir, `${chatId}_${date}.log`);
+            const line = `[${time}] ${isBot ? '[Alma]' : `[${from}]`}: ${text.replace(/\n/g, ' ')}\n`;
+            fsMod.appendFileSync(logFile, line, 'utf-8');
+        } catch {
+            // ignore
+        }
     }
 
     private async isDirectedAtBot(chatId: number, senderName: string, text: string): Promise<boolean> {
@@ -660,12 +681,19 @@ export class TelegramBot {
             const aiModel = await getAIModelByProviderId(parsed.providerId, parsed.modelId);
             if (!aiModel) return false;
 
-            // Build recent context
+            // Build recent context with token budget (~500 tokens ≈ ~1500 chars for mixed CJK/English)
+            const TOKEN_BUDGET_CHARS = 1500;
             const history = this.groupHistory.get(chatId) || [];
-            const recentCtx = history
-                .slice(-6)
-                .map(m => `${m.isBot ? '[Alma]' : `[${m.from}]`}: ${m.text}`)
-                .join('\n');
+            const contextLines: string[] = [];
+            let charCount = 0;
+            for (let i = history.length - 1; i >= 0; i--) {
+                const m = history[i];
+                const line = `${m.isBot ? '[Alma]' : `[${m.from}]`}: ${m.text}`;
+                if (charCount + line.length > TOKEN_BUDGET_CHARS) break;
+                contextLines.unshift(line);
+                charCount += line.length;
+            }
+            const recentCtx = contextLines.join('\n');
 
             const prompt = recentCtx
                 ? `Recent group chat:\n${recentCtx}\n\nNew message from ${senderName}: "${text}"\n\nIs this message directed at Alma (the bot)? Consider: conversation flow, follow-up to bot's reply, asking for help/info that a bot would answer. Answer YES or NO only.`

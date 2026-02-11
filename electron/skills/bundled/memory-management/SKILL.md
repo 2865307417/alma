@@ -67,6 +67,23 @@ Thread archives are stored in the workspace's `threads/` directory as markdown f
 
 Use vector search when the user asks vague questions ("what did we discuss about React?"). Use grep when looking for specific terms, names, or code snippets.
 
+## Group Chat History
+
+Alma persists all group chat messages to log files. Search and browse them:
+
+```bash
+# List all known groups
+alma group list
+
+# View recent history (default 50 messages)
+alma group history <chatId> [limit]
+
+# Search across all group chats
+alma group search <keyword>
+```
+
+Log files are stored at `~/.config/alma/groups/<chatId>_<date>.log`. Use this when you need to recall what was discussed in a group chat.
+
 ## People Profiles (Per-Person Memory)
 
 For group chats, Alma maintains structured per-person profiles — more reliable than vector search for remembering who is who.
