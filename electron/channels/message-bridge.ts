@@ -77,6 +77,39 @@ interface TtsSettings {
 
 export class MessageBridge {
     private bot: TelegramBot | null = null;
+
+    /**
+     * Pick a contextual emoji reaction for when a tool is invoked.
+     * Instead of always 🤔, vary based on tool name and accumulated text mood.
+     */
+    private pickToolReactionEmoji(toolName: string, accText: string): string {
+        const t = toolName.toLowerCase();
+        const txt = accText.toLowerCase();
+
+        // Tool-specific reactions
+        if (t.includes('image') || t.includes('screenshot') || t.includes('photo')) return '🎨';
+        if (t.includes('voice') || t.includes('tts') || t.includes('audio')) return '🎵';
+        if (t.includes('search') || t.includes('web') || t.includes('fetch')) return '🔍';
+        if (t.includes('memory') || t.includes('grep') || t.includes('archive')) return '🧠';
+        if (t.includes('file') || t.includes('read') || t.includes('write')) return '📝';
+        if (t.includes('bash') || t.includes('shell') || t.includes('exec')) {
+            // Bash is generic — try to infer from accumulated text
+            if (txt.includes('搜') || txt.includes('查') || txt.includes('找') || txt.includes('look')) return '🔍';
+            if (txt.includes('图') || txt.includes('画') || txt.includes('image') || txt.includes('photo')) return '🎨';
+            if (txt.includes('算') || txt.includes('计算') || txt.includes('calc')) return '🧮';
+            if (txt.includes('记') || txt.includes('memory') || txt.includes('remember')) return '🧠';
+            // Random variety for generic bash
+            const bashEmojis = ['⚡', '🔧', '💻', '⏳', '🛠️'];
+            return bashEmojis[Math.floor(Math.random() * bashEmojis.length)];
+        }
+        if (t.includes('reaction')) return '😊';
+        if (t.includes('todo') || t.includes('plan')) return '📋';
+        if (t.includes('skill')) return '✨';
+
+        // Fallback: pick from a varied set
+        const fallback = ['🤔', '💡', '⚡', '🔮', '👀', '🫡'];
+        return fallback[Math.floor(Math.random() * fallback.length)];
+    }
     private ws: WebSocket | null = null;
     private settings: TelegramSettings;
     private port: number;
@@ -688,10 +721,11 @@ Voice replies are also sent automatically. Keep responses concise since the user
                 const toolName = delta.part.toolInvocation?.toolName || delta.part.toolName || 'unknown';
                 gen.toolStatus.push(`🔧 Using: ${toolName}`);
                 debugLog('[MessageBridge] Tool detected via delta:', toolName, 'partType:', delta.part?.type);
-                // On first tool call: react with 🤔 and send any accumulated text as early acknowledgment
+                // On first tool call: react with contextual emoji and send any accumulated text as early acknowledgment
                 if (gen.toolStatus.length === 1) {
                     if (gen.userMessageId) {
-                        this.bot?.setReaction(gen.chatId, gen.userMessageId, '🤔').catch(() => {});
+                        const ackEmoji = this.pickToolReactionEmoji(toolName, gen.accumulatedText);
+                        this.bot?.setReaction(gen.chatId, gen.userMessageId, ackEmoji).catch(() => {});
                     }
                     // Send accumulated text so far as early feedback (e.g. "好的，让我看看")
                     const earlyText = gen.accumulatedText.trim();
