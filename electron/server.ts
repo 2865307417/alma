@@ -9159,8 +9159,8 @@ SELF-EVOLUTION — If you find yourself repeatedly doing the same type of task, 
                 // Load SOUL.md from app data dir (global, not per-workspace)
                 let soulContext = '';
                 try {
-                    const userDataPath = app?.getPath ? app.getPath('userData') : path.join(os.homedir(), 'Library', 'Application Support', 'alma');
-                    const soulPath = path.join(userDataPath, 'SOUL.md');
+                    const configDir = path.join(os.homedir(), '.config', 'alma');
+                    const soulPath = path.join(configDir, 'SOUL.md');
                     if (fs.existsSync(soulPath)) {
                         const soulContent = fs.readFileSync(soulPath, 'utf-8').trim();
                         if (soulContent) {

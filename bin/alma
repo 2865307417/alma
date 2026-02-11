@@ -647,7 +647,7 @@ Environment:
     // ── Soul ──────────────────────────────────────────────
     if (cmd === 'soul') {
         // SOUL.md is global (in app data dir), not per-workspace
-        const almaDataDir = process.env.ALMA_DATA_DIR || _path.join(_os.homedir(), 'Library', 'Application Support', 'alma');
+        const almaDataDir = _path.join(_os.homedir(), '.config', 'alma');
         const soulPath = _path.join(almaDataDir, 'SOUL.md');
         const sub = args[1];
         if (!sub || sub === 'show') {

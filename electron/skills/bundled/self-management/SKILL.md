@@ -31,7 +31,7 @@ alma soul set "<content>"          # Update your SOUL.md
 
 ## SOUL.md — Your Evolving Identity
 
-Your `SOUL.md` lives at `~/Library/Application Support/alma/SOUL.md` (global, not per-workspace). It's YOUR self-identity file — you can read and update it anytime. Use it to:
+Your `SOUL.md` lives at `~/.config/alma/SOUL.md` (global, not per-workspace). It's YOUR self-identity file — you can read and update it anytime. Use it to:
 - Record personality traits you've developed
 - Note things you've learned about your human
 - Store self-reflections and lessons learned
@@ -42,10 +42,10 @@ The content of SOUL.md is injected into your system prompt on every conversation
 To update it, either use `alma soul set "..."` or directly edit the file with the Bash tool:
 ```bash
 # Read current soul
-cat ~/Library/Application\ Support/alma/SOUL.md
+cat ~/.config/alma/SOUL.md
 
 # Append a new observation
-echo "\n## New Observation\n- I noticed yetone likes X" >> ~/Library/Application\ Support/alma/SOUL.md
+echo "\n## New Observation\n- I noticed yetone likes X" >> ~/.config/alma/SOUL.md
 ```
 
 ## Common Settings
