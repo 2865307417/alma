@@ -50,6 +50,13 @@ interface TelegramSendResult {
     description?: string;
 }
 
+interface GroupMessage {
+    from: string;
+    text: string;
+    isBot: boolean;
+    timestamp: number;
+}
+
 export class TelegramBot {
     private token: string;
     private botId: number | null = null;
@@ -58,6 +65,10 @@ export class TelegramBot {
     private running = false;
     private abortController: AbortController | null = null;
     private allowedUserIds: Set<string>;
+    // Recent message history per group chat for context-aware response detection
+    private groupHistory: Map<number, GroupMessage[]> = new Map();
+    private static readonly GROUP_HISTORY_MAX = 10;
+    private static readonly GROUP_HISTORY_TTL_MS = 5 * 60 * 1000; // 5 minutes
     private onMessage: (
         chatId: number,
         userId: number,
@@ -196,17 +207,24 @@ export class TelegramBot {
             return;
         }
 
-        // Group chat: only respond to @mentions, replies to bot, or commands
+        // Group chat: respond to @mentions, replies to bot, commands, or contextually directed messages
         if (isGroup) {
             const text = msg.text || msg.caption || '';
             const botUsername = this.botUsername;
             const isReplyToBot = msg.reply_to_message?.from?.id === this.botId;
             const isMentioned = botUsername && text.toLowerCase().includes(`@${botUsername.toLowerCase()}`);
             const isCommand = text.startsWith('/');
+            const senderName = msg.from.first_name || msg.from.username || String(userId);
+
+            // Always track group messages for context
+            this.addToGroupHistory(chatId, senderName, text || '[media]', false);
 
             if (!isReplyToBot && !isMentioned && !isCommand) {
-                // Not addressed to us — ignore silently
-                return;
+                // Use AI to check if contextually directed at bot
+                const directed = await this.isDirectedAtBot(chatId, senderName, text);
+                if (!directed) {
+                    return;
+                }
             }
         }
 
@@ -325,6 +343,8 @@ export class TelegramBot {
 
         const result: TelegramSendResult = await this.apiCall('sendMessage', body);
         if (result.ok && result.result) {
+            // Track bot replies in group history for context-aware detection
+            this.addToGroupHistory(chatId, 'Alma', text.substring(0, 200), true);
             return result.result.message_id;
         }
 
@@ -481,5 +501,63 @@ export class TelegramBot {
 
     private sleep(ms: number): Promise<void> {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    private addToGroupHistory(chatId: number, from: string, text: string, isBot: boolean): void {
+        if (!this.groupHistory.has(chatId)) {
+            this.groupHistory.set(chatId, []);
+        }
+        const history = this.groupHistory.get(chatId)!;
+        const now = Date.now();
+        // Remove stale messages
+        while (history.length > 0 && now - history[0].timestamp > TelegramBot.GROUP_HISTORY_TTL_MS) {
+            history.shift();
+        }
+        history.push({ from, text, isBot, timestamp: now });
+        // Keep max size
+        while (history.length > TelegramBot.GROUP_HISTORY_MAX) {
+            history.shift();
+        }
+    }
+
+    private async isDirectedAtBot(chatId: number, senderName: string, text: string): Promise<boolean> {
+        try {
+            const { getEffectiveToolModel } = await import('../tool-model');
+            const { parseModelString } = await import('../model-utils');
+            const { getAIModelByProviderId } = await import('../ai-model');
+            const { generateText } = await import('ai');
+
+            const toolModelResult = await getEffectiveToolModel();
+            if (!toolModelResult.model) return false;
+            const parsed = parseModelString(toolModelResult.model);
+            if (!parsed) return false;
+            const aiModel = await getAIModelByProviderId(parsed.providerId, parsed.modelId);
+            if (!aiModel) return false;
+
+            // Build recent context
+            const history = this.groupHistory.get(chatId) || [];
+            const recentCtx = history
+                .slice(-6)
+                .map(m => `${m.isBot ? '[Alma]' : `[${m.from}]`}: ${m.text}`)
+                .join('\n');
+
+            const prompt = recentCtx
+                ? `Recent group chat:\n${recentCtx}\n\nNew message from ${senderName}: "${text}"\n\nIs this message directed at Alma (the bot)? Consider: conversation flow, follow-up to bot's reply, asking for help/info that a bot would answer. Answer YES or NO only.`
+                : `In a group chat, someone wrote: "${text}"\n\nWith no prior context, is this likely directed at an AI assistant named Alma? Answer YES or NO only.`;
+
+            const result = await generateText({
+                model: aiModel,
+                system: 'You determine if a group chat message is directed at an AI assistant named Alma. Answer ONLY "YES" or "NO". Be conservative — only YES if there are clear signals (follow-up to bot conversation, asking AI-type questions, using bot\'s name without @). Casual chatter between humans → NO.',
+                prompt,
+                maxOutputTokens: 5,
+            });
+
+            const answer = result.text.trim().toUpperCase();
+            console.log(`[TelegramBot] isDirectedAtBot: "${text.substring(0, 50)}" → ${answer}`);
+            return answer.startsWith('YES');
+        } catch (err) {
+            console.error('[TelegramBot] isDirectedAtBot error:', err instanceof Error ? err.message : err);
+            return false;
+        }
     }
 }
