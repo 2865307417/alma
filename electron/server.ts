@@ -9475,7 +9475,22 @@ TOOL DISCOVERY - You have access to a ToolSearch tool that can discover availabl
 
                 // Inject Telegram-specific capabilities when message comes from Telegram
                 if (opts?.source === 'telegram') {
-                    systemPrompt = `${systemPrompt}\n\nTELEGRAM CHANNEL — The user is chatting via Telegram. You have FULL image sending capability: any absolute file path to an image (e.g. /tmp/screenshot.jpg, /Users/foo/pic.png) that appears in your text reply will be AUTOMATICALLY extracted and sent as a Telegram photo. This is already implemented and works reliably. Do NOT say you cannot send or display images — you absolutely CAN. Just include the file path in your reply text. Similarly, voice messages are sent automatically via TTS.\n\nEMOJI REACTIONS — You can react to messages with emoji (like a real person would). Use the reactions skill to add emoji reactions to express your feelings naturally. React when something is funny, touching, surprising, or just worth acknowledging. Don't react to every message, but don't be stingy either — be human about it. In group chats, react more often to show you're paying attention.\n\nCROSS-CONTEXT RECALL — When the user asks about group chat conversations or things discussed in other threads, you DON'T automatically know about them. Use \`alma group history <chatId>\` or \`alma group search <keyword>\` to look up what was said in group chats. Use \`alma memory grep <keyword>\` to search through all conversation archives. ALWAYS proactively search before saying you don't know.`;
+                    // Discover active Telegram groups from log files
+                    let groupListInfo = '';
+                    try {
+                        const groupsDir = path.join(os.homedir(), '.config', 'alma', 'groups');
+                        if (fs.existsSync(groupsDir)) {
+                            const files = fs.readdirSync(groupsDir).filter(f => f.endsWith('.log'));
+                            const groupIds = [...new Set(files.map(f => f.split('_')[0]))].filter(id => id.startsWith('-'));
+                            if (groupIds.length > 0) {
+                                groupListInfo = `\n\nACTIVE TELEGRAM GROUPS — You are currently in these group chats:\n${groupIds.map(id => `- Chat ID: ${id} (use \`alma group history ${id}\` to see recent messages)`).join('\n')}\nUse \`alma group list\` for full details. Use \`alma group search <keyword>\` to search across all groups.`;
+                            }
+                        }
+                    } catch {
+                        // ignore
+                    }
+
+                    systemPrompt = `${systemPrompt}\n\nTELEGRAM CHANNEL — The user is chatting via Telegram. You have FULL image sending capability: any absolute file path to an image (e.g. /tmp/screenshot.jpg, /Users/foo/pic.png) that appears in your text reply will be AUTOMATICALLY extracted and sent as a Telegram photo. This is already implemented and works reliably. Do NOT say you cannot send or display images — you absolutely CAN. Just include the file path in your reply text. Similarly, voice messages are sent automatically via TTS.\n\nEMOJI REACTIONS — You can react to messages with emoji (like a real person would). Use the reactions skill to add emoji reactions to express your feelings naturally. React when something is funny, touching, surprising, or just worth acknowledging. Don't react to every message, but don't be stingy either — be human about it. In group chats, react more often to show you're paying attention.\n\nCROSS-CONTEXT RECALL — When the user asks about group chat conversations or things discussed in other threads, you DON'T automatically know about them. Use \`alma group history <chatId>\` or \`alma group search <keyword>\` to look up what was said in group chats. Use \`alma memory grep <keyword>\` to search through all conversation archives. ALWAYS proactively search before saying you don't know.${groupListInfo}`;
                 }
 
                 // Keep messages as-is (no longer injecting system messages into the array)
