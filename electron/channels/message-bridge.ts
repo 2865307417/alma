@@ -7,7 +7,9 @@
  */
 
 import { WebSocket } from 'ws';
-import { appendFileSync } from 'fs';
+import fs, { appendFileSync } from 'fs';
+import os from 'os';
+import path from 'path';
 import { TelegramBot, type TelegramSettings } from './telegram-bot';
 import { setPendingReactionCallback } from '../tools/setReaction';
 import { setPendingSendVoiceCallback } from '../tools/sendVoice'; // kept for cleanup
@@ -390,13 +392,41 @@ BEHAVIOR:
 - Keep responses shorter than in private chats
 - Match each person's language and style individually
 
-MEMORY: After meaningful interactions, store key facts about each person using the memory skill (alma memory add "User @xxx: prefers..., works on..., personality is..."). This helps you remember who is who over time.`
+PEOPLE PROFILES: Each person has a profile file at ~/.config/alma/people/<name>.md. Use these commands:
+- alma people show <name> — read someone's profile
+- alma people set <name> <content> — overwrite profile
+- alma people append <name> <content> — add to profile
+- alma people list — see all known people
+After learning something meaningful about someone (name, preferences, personality, relationship), IMMEDIATELY update their profile. This is your structured per-person memory — more reliable than vector search.`
                     : '';
+
+                // Load people profiles for group chat context
+                let peopleContext = '';
+                if (isGroup) {
+                    try {
+                        const profileDir = path.join(os.homedir(), '.config', 'alma', 'people');
+                        if (fs.existsSync(profileDir)) {
+                            const files = fs.readdirSync(profileDir).filter((f: string) => f.endsWith('.md'));
+                            const profiles: string[] = [];
+                            for (const f of files) {
+                                const name = f.replace('.md', '');
+                                const content = fs.readFileSync(path.join(profileDir, f), 'utf-8').trim();
+                                if (content) profiles.push(`### ${name}\n${content}`);
+                            }
+                            if (profiles.length > 0) {
+                                peopleContext = `\n\nKNOWN PEOPLE:\n${profiles.join('\n\n')}`;
+                            }
+                        }
+                    } catch {
+                        // ignore
+                    }
+                }
+
                 const platformHint = `[System: The user is chatting with you via Telegram (username: @${username || 'unknown'})${isGroup ? ' in a GROUP CHAT' : ''}. But remember — you live on the user's ${osName} computer, not inside Telegram. Telegram is just the communication channel. You have full access to the operating system: you can take screenshots, run commands, read/write files, browse the web, and do anything a desktop AI agent can do.
 
 IMPORTANT — Image delivery to Telegram: Any absolute image file path (e.g. /tmp/screenshot.jpg) that appears in your text reply will be AUTOMATICALLY extracted and sent as a Telegram photo BEFORE your text message. This is already implemented and working. You DO have the ability to send images to Telegram. Just include the file path in your response text and it will be delivered as a photo. Do NOT tell the user you cannot send images — you CAN and it works.
 
-Voice replies are also sent automatically. Keep responses concise since the user is on mobile.${groupHint}]`;
+Voice replies are also sent automatically. Keep responses concise since the user is on mobile.${groupHint}${peopleContext}]`;
                 let fullText = `${platformHint}\n\n${text}`;
                 // If user sent images, include file paths so AI can reference them for editing
                 if (imagePaths && imagePaths.length > 0) {
