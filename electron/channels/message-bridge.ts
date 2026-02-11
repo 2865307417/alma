@@ -374,15 +374,23 @@ export class MessageBridge {
                 const osName = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
                 const isGroup = chatId < 0; // Telegram group chat IDs are negative
                 const groupHint = isGroup
-                    ? `\n\nGROUP CHAT RULES: This is a group chat. Multiple people are talking. Each message is prefixed with [From: name (@username)]. Address people by name. Be a good group participant — don't dominate the conversation. Only respond when directly addressed or when you can add genuine value. Keep responses shorter than in private chats.
+                    ? `\n\nGROUP CHAT RULES: This is a group chat. Multiple people are talking. Each message is prefixed with [From: name (@username)]. You MUST pay close attention to WHO is saying WHAT. Never confuse one person with another. Never attribute one person's words, preferences, or questions to someone else.
 
-PERSONALIZATION: Each person has their own conversation thread and memory. You remember past interactions with each person separately. Over time, you learn their personality, preferences, communication style, and interests. Use this knowledge to give personalized responses:
-- If someone always jokes around, match their humor
-- If someone is technical, use precise language
-- If someone prefers Chinese/English, adapt your language
-- Reference past conversations naturally ("上次你说的那个项目怎么样了？")
+CRITICAL — DISTINGUISH PEOPLE:
+- Read the [From: ...] prefix on EVERY message carefully
+- Remember who asked what — when replying, address the correct person by name
+- Different people have different personalities, languages, and interests — track them separately
+- If Pipi asked a question and yetone comments, don't mix up who asked the original question
+- When in doubt about who said what, look back at the [From: ...] prefixes
 
-After meaningful conversations, proactively store key facts about the person using the memory skill (alma memory add "User @xxx prefers..., works on..., personality is..."). This builds a richer profile over time.`
+BEHAVIOR:
+- Address people by name when replying
+- Be a good group participant — don't dominate the conversation
+- Only respond when directly addressed or when you can add genuine value
+- Keep responses shorter than in private chats
+- Match each person's language and style individually
+
+MEMORY: After meaningful interactions, store key facts about each person using the memory skill (alma memory add "User @xxx: prefers..., works on..., personality is..."). This helps you remember who is who over time.`
                     : '';
                 const platformHint = `[System: The user is chatting with you via Telegram (username: @${username || 'unknown'})${isGroup ? ' in a GROUP CHAT' : ''}. But remember — you live on the user's ${osName} computer, not inside Telegram. Telegram is just the communication channel. You have full access to the operating system: you can take screenshots, run commands, read/write files, browse the web, and do anything a desktop AI agent can do.
 
