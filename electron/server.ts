@@ -6781,7 +6781,6 @@ export class APIServer {
             }
 
             // Validate defaultModel — reject image-only models
-            // Validate defaultModel — reject image-only models
             const imageModelPatterns = ['nano-banana', 'imagen', 'image-generation', 'dall-e', 'stable-diffusion'];
             const modelPaths = [
                 { key: 'chat.defaultModel', val: settingsData?.chat?.defaultModel },

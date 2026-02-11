@@ -29,6 +29,17 @@ export const updateSettingsTool = tool<z.infer<typeof updateSettingsInputSchema>
         '- "telegram.botToken": Telegram bot token',
     inputSchema: zodSchema(updateSettingsInputSchema),
     execute: async ({ path, value }) => {
+        // Validate: reject image-only models as defaultModel
+        if ((path === 'chat.defaultModel' || path === 'telegram.defaultModel') && typeof value === 'string') {
+            const imagePatterns = ['nano-banana', 'imagen', 'image-generation', 'dall-e', 'stable-diffusion'];
+            if (imagePatterns.some(p => value.toLowerCase().includes(p))) {
+                return {
+                    success: false,
+                    message: `Cannot set ${path} to an image generation model (${value}). Use the image-gen skill instead.`,
+                };
+            }
+        }
+
         if (updateSettingsCallback) {
             const result = await updateSettingsCallback(path, value);
             return {
