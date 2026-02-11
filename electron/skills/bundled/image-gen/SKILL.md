@@ -8,25 +8,19 @@ allowed-tools:
 
 # Image Generation & Editing Skill
 
-Generate and edit images using Google's Gemini image generation API (nano-banana / gemini-3-pro-image-preview).
+Generate and edit images using Google's Gemini image generation API.
 
 ## How It Works
 
-Use the Bash tool to call the Gemini API directly. The API returns base64-encoded images.
-
-## API Key
-
-Use `alma provider-key google` to get the Gemini API key:
-```bash
-GEMINI_KEY=$(alma provider-key google)
-```
+Use the Bash tool to call the Gemini API directly. The model and API key are auto-detected.
 
 ## Generate an Image
 
 ```bash
 GEMINI_KEY=$(alma provider-key google)
+MODEL=$(alma image-model)
 
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent?key=$GEMINI_KEY" \
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
     "contents": [{"parts": [{"text": "YOUR PROMPT HERE"}]}],
@@ -56,10 +50,11 @@ for i, part in enumerate(parts):
 For editing existing images, include the image as base64:
 ```bash
 GEMINI_KEY=$(alma provider-key google)
+MODEL=$(alma image-model)
 BASE64=$(base64 -i /path/to/image.jpg)
 MIME="image/jpeg"
 
-curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent?key=$GEMINI_KEY" \
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=$GEMINI_KEY" \
   -H 'Content-Type: application/json' \
   -d "{
     \"contents\": [{\"parts\": [
@@ -103,8 +98,8 @@ Example response: "给你拍了一张~ /tmp/alma-gen-0.png"
 
 ## Tips
 
-- **Proxy**: `curl` inherits system proxy settings. If you need to set one explicitly, use `--proxy` flag.
-- **Rate limits**: Gemini has rate limits. If you get 429, wait and retry.
-- **Quality**: For better results, write detailed prompts with style, lighting, and composition details.
-- **Multiple images**: The API may return multiple image parts. All are saved with incrementing filenames.
-- **Error handling**: If the API returns an error, check the response for details and inform the user.
+- **Model auto-detection**: `alma image-model` picks the best available Gemini image model (nano-banana-pro > gemini-3-pro > gemini-2.5-flash).
+- **Proxy**: `curl` inherits system proxy. Use `--proxy` if needed.
+- **Rate limits**: If you get 429, wait and retry.
+- **Quality**: Write detailed prompts with style, lighting, and composition details.
+- **Error handling**: If the API returns an error, check the response and inform the user.

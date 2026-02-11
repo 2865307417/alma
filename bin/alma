@@ -576,6 +576,36 @@ Environment:
         process.exit(1);
     }
 
+    // ── Image Model (auto-detect best Gemini image model) ──
+    if (cmd === 'image-model') {
+        const providers = await api('GET', '/api/providers');
+        const googleProvider = (providers || []).find(p => p.type === 'google' && p.apiKey && p.enabled !== false);
+        if (!googleProvider) { console.error('No enabled Google provider found'); process.exit(1); }
+        // Fetch available models from Gemini API, pick the best image generation model
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${googleProvider.apiKey}`);
+        const data = await resp.json();
+        const imageModels = (data.models || []).filter(m =>
+            m.supportedGenerationMethods?.includes('generateContent') &&
+            (m.name.includes('image') || m.name.includes('nano-banana') || m.name.includes('imagen'))
+        ).filter(m => !m.name.includes('imagen')); // exclude imagen (different API)
+        // Priority: nano-banana-pro > gemini-3-pro-image > gemini-2.5-flash-image > gemini-2.0-flash-exp
+        const priority = ['nano-banana-pro', 'gemini-3-pro-image', 'gemini-2.5-flash-image', 'gemini-2.0-flash'];
+        let best = null;
+        for (const prefix of priority) {
+            best = imageModels.find(m => m.name.includes(prefix));
+            if (best) break;
+        }
+        if (!best && imageModels.length > 0) best = imageModels[0];
+        if (best) {
+            // Output just the model name (strip "models/" prefix)
+            process.stdout.write(best.name.replace('models/', ''));
+        } else {
+            console.error('No image generation model found');
+            process.exit(1);
+        }
+        process.exit(0);
+    }
+
     // ── Provider Key ──────────────────────────────────────
     if (cmd === 'provider-key') {
         const providerType = args[1]; // e.g., 'google', 'openai', 'anthropic'
