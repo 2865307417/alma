@@ -322,7 +322,17 @@ export class MessageBridge {
                 } catch (err) {
                     debugLog('[MessageBridge] Timeout recovery error:', err);
                 }
-                // If recovery failed or no text, send timeout message
+                // Before giving up, check for generated images (e.g., nano-banana file parts)
+                try {
+                    const sentImages = await this.sendGeneratedImages(chatId, threadId);
+                    if (sentImages) {
+                        debugLog('[MessageBridge] Timeout recovery: sent generated images from DB');
+                        return;
+                    }
+                } catch {
+                    /* ignore */
+                }
+                // If recovery failed or no text/images, send timeout message
                 await this.bot?.sendMessage(chatId, '⏰ 响应超时，请重试。').catch(() => {});
             }, 30_000); // Check every 30s
 
