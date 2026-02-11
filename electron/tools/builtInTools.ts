@@ -12,6 +12,7 @@ import { skillTool } from './skill';
 import { slashCommandTool } from './slashCommand';
 import { toolSearchTool } from './toolSearch';
 import { attemptCompletionTool } from './attemptCompletion';
+import { generateImageTool } from './generateImage';
 // Screenshot is now a skill (uses Bash + screencapture), not a built-in tool
 import { WORKSPACE_ROOT } from './utils';
 import { wrapToolsWithHooks } from './toolHooks';
@@ -37,6 +38,7 @@ const rawBuiltInTools = {
     ToolSearch: toolSearchTool,
     // System
     AttemptCompletion: attemptCompletionTool,
+    GenerateImage: generateImageTool,
     SlashCommand: slashCommandTool,
 };
 
