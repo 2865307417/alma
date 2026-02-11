@@ -213,13 +213,14 @@ export class TelegramBot {
             const botUsername = this.botUsername;
             const isReplyToBot = msg.reply_to_message?.from?.id === this.botId;
             const isMentioned = botUsername && text.toLowerCase().includes(`@${botUsername.toLowerCase()}`);
+            const isNameMentioned = text.toLowerCase().includes('alma');
             const isCommand = text.startsWith('/');
             const senderName = msg.from.first_name || msg.from.username || String(userId);
 
             // Always track group messages for context
             this.addToGroupHistory(chatId, senderName, text || '[media]', false);
 
-            if (!isReplyToBot && !isMentioned && !isCommand) {
+            if (!isReplyToBot && !isMentioned && !isNameMentioned && !isCommand) {
                 // Use AI to check if contextually directed at bot
                 const directed = await this.isDirectedAtBot(chatId, senderName, text);
                 if (!directed) {
