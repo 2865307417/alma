@@ -9,9 +9,10 @@ allowed-tools:
 
 You can manage your own settings using the `alma` CLI.
 
-## ⚠️ Golden Rule
+## ⚠️ Golden Rules
 
-**Before changing ANY setting, ALWAYS run `alma config list` first** to see the full current configuration, correct paths, and existing values. Never guess config paths — read them first.
+1. **Before changing ANY setting, ALWAYS run `alma config list` first** to see the full current configuration, correct paths, and existing values. Never guess config paths — read them first.
+2. **NEVER change `chat.defaultModel` to an image generation model** (nano-banana, imagen, etc.). Image generation has its own skill — use that instead. The default model must always be a text chat model (e.g., gpt-5.2).
 
 ## Quick Reference
 
