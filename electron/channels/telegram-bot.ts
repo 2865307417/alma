@@ -1153,7 +1153,8 @@ export class TelegramBot {
         try {
             const { getEffectiveToolModel } = await import('../tool-model');
             const { generateText } = await import('ai');
-            const { parseModelString, getAIModelByProviderId } = await import('../model-utils');
+            const { parseModelString } = await import('../model-utils');
+            const { getAIModelByProviderId } = await import('../ai-model');
 
             const toolModelResult = await getEffectiveToolModel();
             if (!toolModelResult.model) return;
