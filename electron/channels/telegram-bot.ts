@@ -1446,7 +1446,11 @@ neutral|5|普通闲聊`,
             const parsed = parseModelString(toolModelResult.model);
             if (!parsed) return false;
             const aiModel = await getAIModelByProviderId(parsed.providerId, parsed.modelId);
-            if (!aiModel) return false;
+            if (!aiModel) { console.warn('[TelegramBot] isDirectedAtBot: no AI model'); return false; }
+            if (typeof aiModel.doGenerate !== 'function') {
+                console.warn('[TelegramBot] isDirectedAtBot: AI model invalid (doGenerate missing), provider:', parsed.providerId, 'model:', parsed.modelId);
+                return false;
+            }
 
             // Build recent context with token budget (~500 tokens ≈ ~1500 chars for mixed CJK/English)
             const TOKEN_BUDGET_CHARS = 1500;

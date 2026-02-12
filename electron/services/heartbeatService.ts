@@ -33,7 +33,7 @@ export interface HeartbeatConfig {
 const DEFAULT_GROUP_PATROL_CONFIG: GroupPatrolConfig = {
     enabled: true,
     cooldownMinutes: 15,
-    quietMinutes: 5,
+    quietMinutes: 2,
     maxGroupsPerTick: 2,
 };
 
