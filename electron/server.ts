@@ -8279,10 +8279,18 @@ Do NOT include any explanation, just output the title directly.`,
                 })
                 .join('\n\n');
 
+            // Detect if this is a group chat thread — if so, only memorize the owner's info
+            const { channelMappingService } = await import('./channels/channel-mapping');
+            const mapping = channelMappingService.getMappingByThreadId(threadId);
+            const isGroupChat = mapping?.chatId?.startsWith('-') ?? false;
+            const ownerHint = isGroupChat
+                ? `\n\nIMPORTANT — GROUP CHAT CONTEXT: This conversation is from a GROUP CHAT with multiple participants. Messages from different people are prefixed with [From: name]. ONLY extract memories about the bot OWNER (the person who runs Alma), NOT other group members. If you cannot determine who the owner is, extract NO memories. Other people's preferences, jobs, hobbies, and personal info should NOT be stored as "User" memories. When in doubt, use "NO_MEMORY".`
+                : '';
+
             const result = await generateText({
                 model: aiModel,
                 messages: [
-                    { role: 'system', content: MEMORY_SUMMARIZATION_PROMPT },
+                    { role: 'system', content: MEMORY_SUMMARIZATION_PROMPT + ownerHint },
                     { role: 'user', content: `Extract memories from this conversation:\n\n${conversationText}` },
                 ],
             });
