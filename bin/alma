@@ -878,6 +878,7 @@ Environment:
             } catch {
                 /* use default */
             }
+            console.error(`[Image] Using model: ${model}`);
 
             // Check for --reference flag (inject reference image for face consistency)
             const refIdx = args.indexOf('--reference');
