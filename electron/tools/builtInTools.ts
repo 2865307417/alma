@@ -12,6 +12,8 @@ import { skillTool } from './skill';
 import { slashCommandTool } from './slashCommand';
 import { toolSearchTool } from './toolSearch';
 import { attemptCompletionTool } from './attemptCompletion';
+import { webSearchTool } from './webSearch';
+import { webFetchTool } from './webFetch';
 // Screenshot is now a skill (uses Bash + screencapture), not a built-in tool
 import { WORKSPACE_ROOT } from './utils';
 import { wrapToolsWithHooks } from './toolHooks';
@@ -35,6 +37,9 @@ const rawBuiltInTools = {
     // Skills & tools
     Skill: skillTool,
     ToolSearch: toolSearchTool,
+    // Web (browser-based, high success rate)
+    WebSearch: webSearchTool,
+    WebFetch: webFetchTool,
     // System
     AttemptCompletion: attemptCompletionTool,
     SlashCommand: slashCommandTool,

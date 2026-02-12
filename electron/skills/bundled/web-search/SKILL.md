@@ -3,12 +3,13 @@ name: web-search
 description: Search the web for information using DuckDuckGo or other search engines via curl. Use when users ask questions requiring up-to-date information, research, or fact-checking.
 allowed-tools:
   - Bash
+  - WebSearch
   - WebFetch
 ---
 
 # Web Search Skill
 
-Search the web using command-line tools.
+Search the web. **Prefer the built-in WebSearch tool** — it uses a real browser engine with high success rate. Fall back to curl only if WebSearch is unavailable.
 
 ## DuckDuckGo Instant Answer API (No API key needed)
 

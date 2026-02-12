@@ -3,11 +3,12 @@ name: web-fetch
 description: Fetch and read web pages, APIs, and online content. Use when users share URLs or ask about web content.
 allowed-tools:
   - Bash
+  - WebFetch
 ---
 
 # Web Fetch Skill
 
-Fetch web content using `curl`.
+Fetch web content. **Prefer the built-in WebFetch tool** — it uses a real browser engine for JavaScript-rendered pages with high success rate. Fall back to curl only if WebFetch is unavailable.
 
 ## Fetch a Web Page (HTML → Text)
 
