@@ -1466,17 +1466,31 @@ neutral|5|普通闲聊`,
             const lastReply = this.lastBotReplyTime.get(chatId);
             const minutesSinceReply = lastReply ? (Date.now() - lastReply) / 60000 : 999;
             const recentlyActive = minutesSinceReply < 2;
+
+            // Group size context
+            const meta = this.groupMeta.get(chatId);
+            const memberCount = meta?.members?.size ?? 0;
+            const isSmallGroup = memberCount > 0 && memberCount <= 5;
+
             const cooldownHint = recentlyActive
-                ? '\nIMPORTANT: Alma just replied less than 2 minutes ago. To avoid spamming, only answer YES if this message DIRECTLY addresses Alma (by name or reply) or is a direct question only she can answer. For casual chat and banter, answer NO — let the humans talk.'
+                ? (isSmallGroup
+                    ? '\nNote: Alma replied recently (<2min). Still respond if the person is talking to Alma or asking a follow-up question.'
+                    : '\nNote: Alma replied recently (<2min). Only answer YES if this message DIRECTLY addresses Alma or is a direct follow-up question to her.')
                 : '';
 
+            const groupSizeHint = isSmallGroup
+                ? `\nThis is a small group (${memberCount + 1} members including Alma). In small groups, most messages are likely directed at Alma or involve her. Be more willing to respond.`
+                : memberCount > 0
+                    ? `\nThis group has ${memberCount + 1} members including Alma.`
+                    : '';
+
             const prompt = recentCtx
-                ? `Recent group chat:\n${recentCtx}\n\nNew message from ${senderName}: "${text}"\n\nShould Alma respond? Consider: is it directed at her? Is it a question she can help with? Is someone continuing a conversation with her?${cooldownHint}\nDon't be a conversation hog — if humans are chatting among themselves, let them. Answer YES or NO only.`
-                : `In a group chat, someone wrote: "${text}"\n\nShould Alma respond?${cooldownHint} Only YES if it's a question, directed at Alma, or she can add real value. Answer YES or NO only.`;
+                ? `Recent group chat:\n${recentCtx}\n\nNew message from ${senderName}: "${text}"${groupSizeHint}\n\nShould Alma respond? Consider: is it directed at her? Is it a question she can help with? Is someone continuing a conversation with her? Is the person expecting a reply from Alma (e.g. complaining about no reply, asking why Alma is silent)?${cooldownHint}\nAnswer YES or NO only.`
+                : `In a group chat (${memberCount > 0 ? memberCount + 1 + ' members' : 'unknown size'}), someone wrote: "${text}"\n\nShould Alma respond?${cooldownHint} Answer YES if it's a question, directed at Alma, or she can add real value. Answer YES or NO only.`;
 
             const result = await generateText({
                 model: aiModel,
-                system: 'You determine if a group chat message needs a response from an AI assistant named Alma. Answer ONLY "YES" or "NO".\nAnswer YES if:\n- Message directly mentions Alma by name\n- Message replies to Alma\'s previous message\n- Message asks a question that Alma specifically can answer\n- Someone is continuing a direct conversation with Alma\nAnswer NO if:\n- Humans are chatting among themselves (even if Alma was in the conversation earlier)\n- It\'s casual banter, jokes, or small talk between humans\n- Someone already answered the question\n- Alma responding would interrupt the natural flow\n- The message is just a reaction or short acknowledgment\nWhen in doubt, NO. Alma should be a thoughtful participant, not someone who jumps into every exchange.',
+                system: 'You determine if a group chat message needs a response from an AI assistant named Alma. Answer ONLY "YES" or "NO".\nAnswer YES if:\n- Message directly mentions Alma by name\n- Message replies to Alma\'s previous message\n- Message asks a question that Alma specifically can answer\n- Someone is continuing a direct conversation with Alma\n- Someone is complaining about not getting a reply (e.g. "不回我？", "hello?", "为啥不理我")\n- In a small group (≤5 people), someone asks a general question or makes a statement that naturally invites a response\nAnswer NO if:\n- Humans are clearly chatting with each other (not involving Alma)\n- Someone already answered the question\n- The message is just a reaction or short acknowledgment between humans\n- It\'s pure small talk between humans that doesn\'t need Alma\'s input\nIn small groups, lean towards YES. In large groups, lean towards NO unless clearly directed at Alma.',
                 prompt,
                 maxOutputTokens: 16,
             });
