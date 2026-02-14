@@ -54,30 +54,38 @@ Add `--emotion` to control the speaking style:
 
 ## Sending Voice in Telegram
 
-## When to Use Voice
-
-**PRIVATE chats → just reply with text. Period.**
-The auto-TTS system handles private chat voice replies automatically (when user sends voice, you reply with voice). Do NOT manually run `alma tts` in private chats — it causes duplicate voice messages.
-
-**GROUP chats → you CAN and SHOULD use voice sometimes!**
-Auto-TTS does NOT trigger in group chats, so you must manually generate and send voice when you want to speak. Use voice in groups to feel more human and engaging — especially for short, fun, or emotional responses.
+## TTS Settings (you can change these yourself!)
 
 ```bash
-# Generate voice and send to current group chat
+# Check/change auto-voice mode
+alma tts auto              # show current mode
+alma tts auto off          # no auto voice
+alma tts auto inbound      # reply voice only when user sends voice
+alma tts auto always       # ALL replies as voice
+
+# Check/change provider
+alma tts provider          # show current
+alma tts provider local    # use local Qwen3-TTS (no API key needed)
+alma tts provider openai   # use OpenAI TTS
+
+# Check/change voice
+alma tts voice             # show current
+alma tts voice serena      # set voice to serena
+```
+
+## When to Send Voice
+
+**Auto-TTS mode handles most cases.** When `auto` is `inbound`, you automatically reply with voice when user sends voice. When `always`, every reply is voice.
+
+**Manual voice (for group chats or sending to different chats):**
+```bash
 alma tts "你说的对！" --voice serena --output /tmp/voice.wav
 alma msg voice $ALMA_CHAT_ID /tmp/voice.wav
 ```
 
-When to use voice in groups:
-- Replying to someone's voice message
-- Short emotional reactions ("哈哈太好笑了", "说得好！")
-- When someone asks you to speak/say something
-- When it feels natural and fun
+⚠️ **PRIVATE chats with auto=inbound/always**: Do NOT manually `alma tts` — the auto system already handles it. Manual + auto = duplicate voice messages.
 
-When NOT to use voice in groups:
-- Long explanations or technical content
-- When multiple people are chatting fast (voice slows things down)
-- Every single message (be selective, ~20-30% of replies)
+**GROUP chats**: Auto-TTS only triggers if the group message was a voice message. For text messages in groups, you can manually send voice when it feels natural — short reactions, fun moments, emotional responses. Be selective (~20-30%).
 
 ## Tips
 - Keep text under ~200 chars for best quality

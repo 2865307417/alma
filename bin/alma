@@ -2766,6 +2766,58 @@ Environment:
         const ttsDir = _path.join(_os.homedir(), '.config', 'alma', 'tts');
         const modelsDir = _path.join(ttsDir, 'models');
 
+        // alma tts auto [off|inbound|always] — get/set TTS auto mode
+        if (args[1] === 'auto') {
+            const mode = args[2];
+            if (!mode) {
+                // Show current
+                const settings = await api('GET', '/api/settings');
+                console.log(`TTS auto mode: ${settings?.tts?.auto || 'off'}`);
+                console.log('Options: off (no auto voice), inbound (reply voice to voice), always (all replies as voice)');
+                return;
+            }
+            if (!['off', 'inbound', 'always'].includes(mode)) {
+                console.error('Invalid mode. Use: off, inbound, always');
+                process.exit(1);
+            }
+            await api('PUT', '/api/settings', { tts: { auto: mode } });
+            console.log(`✅ TTS auto mode set to: ${mode}`);
+            return;
+        }
+
+        // alma tts provider [local|openai|elevenlabs] — get/set TTS provider
+        if (args[1] === 'provider') {
+            const provider = args[2];
+            if (!provider) {
+                const settings = await api('GET', '/api/settings');
+                console.log(`TTS provider: ${settings?.tts?.provider || 'openai'}`);
+                console.log('Options: local (Qwen3-TTS), openai, elevenlabs');
+                return;
+            }
+            if (!['local', 'openai', 'elevenlabs'].includes(provider)) {
+                console.error('Invalid provider. Use: local, openai, elevenlabs');
+                process.exit(1);
+            }
+            await api('PUT', '/api/settings', { tts: { provider } });
+            console.log(`✅ TTS provider set to: ${provider}`);
+            return;
+        }
+
+        // alma tts voice [voiceName] — get/set TTS voice
+        if (args[1] === 'voice') {
+            const voice = args[2];
+            if (!voice) {
+                const settings = await api('GET', '/api/settings');
+                console.log(`TTS voice: ${settings?.tts?.voiceId || 'vivian'}`);
+                console.log('Local voices: vivian, serena, ono_anna, sohee, uncle_fu, ryan, aiden, eric, dylan');
+                console.log('OpenAI voices: alloy, echo, fable, onyx, nova, shimmer');
+                return;
+            }
+            await api('PUT', '/api/settings', { tts: { voiceId: voice } });
+            console.log(`✅ TTS voice set to: ${voice}`);
+            return;
+        }
+
         // alma tts setup — manually trigger setup
         if (args[1] === 'setup') {
             console.log('Setting up Qwen3-TTS...');
