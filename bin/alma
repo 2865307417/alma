@@ -2766,17 +2766,17 @@ Environment:
         const ttsDir = _path.join(_os.homedir(), '.config', 'alma', 'tts');
         const modelsDir = _path.join(ttsDir, 'models');
 
-        // alma tts auto [off|inbound|always] — get/set TTS auto mode
+        // alma tts auto [off|inbound|always|smart] — get/set TTS auto mode
         if (args[1] === 'auto') {
             const mode = args[2];
             if (!mode) {
                 // Show current
                 const settings = await api('GET', '/api/settings');
                 console.log(`TTS auto mode: ${settings?.tts?.auto || 'off'}`);
-                console.log('Options: off (no auto voice), inbound (reply voice to voice), always (all replies as voice)');
+                console.log('Options: off (no auto voice), inbound (reply voice to voice), always (all replies as voice), smart (AI decides per-message)');
                 return;
             }
-            if (!['off', 'inbound', 'always'].includes(mode)) {
+            if (!['off', 'inbound', 'always', 'smart'].includes(mode)) {
                 console.error('Invalid mode. Use: off, inbound, always');
                 process.exit(1);
             }

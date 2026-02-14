@@ -226,29 +226,45 @@ export class MessageBridge {
     async sendGroupPhoto(chatId: number, photoPath: string, caption?: string): Promise<number | null> {
         if (!this.bot) return null;
         const msgId = await this.bot.sendPhoto(chatId, photoPath, caption);
-        this.bot.addToGroupHistory(chatId, 'Alma', caption || '[photo]', true);
+        const msgTag = msgId ? ` [msg:${msgId}]` : '';
+        this.bot.addToGroupHistory(chatId, 'Alma', `${msgTag} ${caption || '[photo]'}`, true);
+        this.logSentMessageId(chatId, msgId, 'photo');
         return msgId;
     }
 
     async sendGroupDocument(chatId: number, filePath: string, caption?: string): Promise<number | null> {
         if (!this.bot) return null;
         const msgId = await this.bot.sendDocument(chatId, filePath, caption);
-        this.bot.addToGroupHistory(chatId, 'Alma', caption || '[document]', true);
+        const msgTag = msgId ? ` [msg:${msgId}]` : '';
+        this.bot.addToGroupHistory(chatId, 'Alma', `${msgTag} ${caption || '[document]'}`, true);
+        this.logSentMessageId(chatId, msgId, 'document');
         return msgId;
     }
 
     async sendGroupVoice(chatId: number, audioBuffer: Buffer, caption?: string): Promise<number | null> {
         if (!this.bot) return null;
         const msgId = await this.bot.sendVoice(chatId, audioBuffer, caption);
-        this.bot.addToGroupHistory(chatId, 'Alma', caption || '[voice]', true);
+        const msgTag = msgId ? ` [msg:${msgId}]` : '';
+        this.bot.addToGroupHistory(chatId, 'Alma', `${msgTag} ${caption || '[voice]'}`, true);
+        this.logSentMessageId(chatId, msgId, 'voice');
         return msgId;
     }
 
     async sendGroupVideo(chatId: number, filePath: string, caption?: string): Promise<number | null> {
         if (!this.bot) return null;
         const msgId = await this.bot.sendVideo(chatId, filePath, caption);
-        this.bot.addToGroupHistory(chatId, 'Alma', caption || '[video]', true);
+        const msgTag = msgId ? ` [msg:${msgId}]` : '';
+        this.bot.addToGroupHistory(chatId, 'Alma', `${msgTag} ${caption || '[video]'}`, true);
+        this.logSentMessageId(chatId, msgId, 'video');
         return msgId;
+    }
+
+    private logSentMessageId(chatId: number, msgId: number | null, type: string): void {
+        if (msgId) {
+            debugLog(`[MessageBridge] Sent ${type} to ${chatId}, messageId: ${msgId}`);
+            // Also log to chat log file for later retrieval
+            this.bot?.appendToChatLog(chatId, 'Alma', `[sent ${type}]`, true, Date.now(), msgId).catch(() => {});
+        }
     }
 
     clearGroupSkipped(chatId: number): void {
@@ -1244,8 +1260,16 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
             // Determine if we should send voice reply based on tts.auto setting
             // Skip auto TTS if AI already sent voice via SendVoice tool
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const shouldSendVoice = !(gen as any).voiceSentByTool && this.shouldSendVoiceReply(gen.isVoiceInput);
-            debugLog('[MessageBridge] shouldSendVoice:', shouldSendVoice, 'isVoiceInput:', gen.isVoiceInput);
+            const voiceSentByTool = !!(gen as any).voiceSentByTool;
+            let shouldSendVoice: boolean;
+            const voiceDecision = voiceSentByTool ? false : this.shouldSendVoiceReply(gen.isVoiceInput);
+            if (voiceDecision === 'smart') {
+                const isGroupChat = gen.chatId < 0;
+                shouldSendVoice = await this.shouldSendVoiceSmart(cleanedText, gen.chatId, !!gen.isVoiceInput, isGroupChat);
+            } else {
+                shouldSendVoice = !!voiceDecision;
+            }
+            debugLog('[MessageBridge] shouldSendVoice:', shouldSendVoice, 'isVoiceInput:', gen.isVoiceInput, 'mode:', voiceDecision);
 
             if (shouldSendVoice) {
                 // Voice reply + text (some people prefer reading)
@@ -1329,7 +1353,7 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
             const tmpPath = path.join(os.tmpdir(), `alma-gen-${Date.now()}.${ext}`);
             fs.writeFileSync(tmpPath, Buffer.from(match[1], 'base64'));
             debugLog(`[MessageBridge] Sending generated image: ${tmpPath} (${firstImagePart.mediaType})`);
-            await this.bot?.sendPhoto(chatId, tmpPath);
+            await this.sendGroupPhoto(chatId, tmpPath);
             sentImagePaths?.add(tmpPath);
             setTimeout(() => {
                 try {
@@ -1403,10 +1427,10 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
                     try {
                         if (IMAGE_EXTS.has(ext)) {
                             debugLog(`[MessageBridge] Sending image from tool result: ${filePath}`);
-                            await this.bot?.sendPhoto(chatId, filePath);
+                            await this.sendGroupPhoto(chatId, filePath);
                         } else if (VIDEO_EXTS.has(ext)) {
                             debugLog(`[MessageBridge] Sending video from tool result: ${filePath}`);
-                            await this.bot?.sendVideo(chatId, filePath);
+                            await this.sendGroupVideo(chatId, filePath);
                         } else if (AUDIO_EXTS.has(ext)) {
                             // Send audio as voice bubble (OGG/Opus) instead of file attachment
                             debugLog(`[MessageBridge] Sending audio as voice from tool result: ${filePath}`);
@@ -1424,7 +1448,7 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
                             }
                         } else {
                             debugLog(`[MessageBridge] Sending document from tool result: ${filePath}`);
-                            await this.bot?.sendDocument(chatId, filePath);
+                            await this.sendGroupDocument(chatId, filePath);
                         }
                         sentPaths.add(filePath);
                         sentFilePaths?.add(filePath);
@@ -1626,7 +1650,7 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
      * - "inbound": only when user sent a voice message
      * - "off" or unset: never (unless isVoiceInput for backward compat)
      */
-    private shouldSendVoiceReply(isVoiceInput?: boolean): boolean {
+    private shouldSendVoiceReply(isVoiceInput?: boolean): boolean | 'smart' {
         try {
             const settingsRow = databaseService.getSettings();
             const settings = settingsRow ? JSON.parse(settingsRow.settingsData) : {};
@@ -1635,11 +1659,65 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
             if (ttsAuto === 'always') return true;
             if (ttsAuto === 'off') return false;
             if (ttsAuto === 'inbound') return !!isVoiceInput;
+            if (ttsAuto === 'smart') return 'smart';
 
             // Default (no setting): voice reply only on voice input (backward compat)
             return !!isVoiceInput;
         } catch {
             return !!isVoiceInput;
+        }
+    }
+
+    /**
+     * AI-driven decision: should this reply be sent as voice?
+     */
+    private async shouldSendVoiceSmart(replyText: string, chatId: number, isVoiceInput: boolean, isGroupChat: boolean): Promise<boolean> {
+        // Voice input → always reply with voice
+        if (isVoiceInput) return true;
+
+        try {
+            const { getToolModel } = await import('../tool-model');
+            const aiModel = getToolModel();
+            if (!aiModel) return false;
+
+            const { generateText } = await import('ai');
+
+            // Get recent chat context
+            const history = this.bot ? (isGroupChat ? this.bot.getGroupHistory(chatId) : []) : [];
+            const recentLines = history
+                .slice(-5)
+                .map(m => `[${m.from}]: ${m.text.substring(0, 100)}`)
+                .join('\n');
+
+            const result = await generateText({
+                model: aiModel,
+                system:
+                    'You decide if an AI chat reply should be sent as a VOICE message or TEXT. Answer ONLY "VOICE" or "TEXT".\n\n' +
+                    'Choose VOICE when:\n' +
+                    '- The reply is short and emotional (greetings, reactions, exclamations)\n' +
+                    '- The reply is playful, funny, or warm\n' +
+                    '- Someone just sent a voice message (always reply voice)\n' +
+                    '- The reply is a short casual chat message (1-2 sentences)\n' +
+                    '- It would feel more natural spoken than typed\n\n' +
+                    'Choose TEXT when:\n' +
+                    '- The reply contains code, links, commands, or technical content\n' +
+                    '- The reply is long (>3 sentences) or complex\n' +
+                    '- The reply contains structured information (lists, steps)\n' +
+                    '- The reply is a formal or informational answer\n' +
+                    '- Reading is more practical than listening\n\n' +
+                    'In group chats, lean slightly towards TEXT unless the reply is clearly better as voice.\n' +
+                    'In private chats, be more willing to use voice for casual conversation.',
+                prompt: `${isGroupChat ? 'Group chat' : 'Private chat'}. ${isVoiceInput ? 'User sent VOICE.' : 'User sent text.'}\n${recentLines ? `Recent context:\n${recentLines}\n\n` : ''}Alma's reply: "${replyText.substring(0, 200)}"\n\nVOICE or TEXT?`,
+                maxOutputTokens: 8,
+            });
+
+            const answer = result.text.trim().toUpperCase();
+            const shouldVoice = answer.startsWith('VOICE');
+            debugLog(`[MessageBridge] Smart TTS decision: "${replyText.substring(0, 50)}..." → ${answer} → ${shouldVoice}`);
+            return shouldVoice;
+        } catch (err) {
+            debugLog('[MessageBridge] Smart TTS error:', err instanceof Error ? err.message : err);
+            return isVoiceInput;
         }
     }
 
