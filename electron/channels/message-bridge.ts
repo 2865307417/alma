@@ -1171,7 +1171,8 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
             if (rawSegments.length >= 2 && rawSegments.length <= 3) {
                 for (let i = 0; i < rawSegments.length; i++) {
                     const msgReplyTo = i === 0 ? replyTo : undefined;
-                    await this.bot?.sendMessage(gen.chatId, rawSegments[i], undefined, msgReplyTo);
+                    const segMsgId = await this.bot?.sendMessage(gen.chatId, rawSegments[i], undefined, msgReplyTo);
+                    if (segMsgId) this.logSentMessageId(gen.chatId, segMsgId, 'text');
                     if (i < rawSegments.length - 1) {
                         await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1500));
                     }
@@ -1181,7 +1182,8 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
         }
 
         // Default: send as single message
-        await this.bot?.sendMessage(gen.chatId, text, undefined, replyTo);
+        const msgId = await this.bot?.sendMessage(gen.chatId, text, undefined, replyTo);
+        if (msgId) this.logSentMessageId(gen.chatId, msgId, 'text');
     }
 
     private async deliverResponse(gen: ActiveGeneration, threadId: string): Promise<void> {
@@ -1289,8 +1291,8 @@ PRIVATE GOSSIP: When something funny, awkward, or gossip-worthy happens in a gro
                         const audioBuffer = await this.textToSpeech(cleanedText);
                         debugLog('[MessageBridge] TTS result:', audioBuffer ? `${audioBuffer.length} bytes` : 'null');
                         if (audioBuffer) {
-                            await this.bot?.sendVoice(gen.chatId, audioBuffer);
-                            debugLog('[MessageBridge] Voice sent successfully');
+                            const voiceMsgId = await this.sendGroupVoice(gen.chatId, audioBuffer);
+                            debugLog('[MessageBridge] Voice sent successfully, msgId:', voiceMsgId);
                         }
                     } catch (err) {
                         debugLog('[MessageBridge] TTS error:', err instanceof Error ? err.message : err);
