@@ -54,21 +54,30 @@ Add `--emotion` to control the speaking style:
 
 ## Sending Voice in Telegram
 
-🚫 **CRITICAL: NEVER manually run `alma tts` for the CURRENT chat!**
-The auto-TTS system handles voice replies automatically. If you manually generate and send a wav file,
-the auto-TTS will ALSO fire, resulting in DUPLICATE voice messages (one file + one voice bubble + text = triple send).
+## When to Use Voice
 
-**Just reply with text.** The system auto-converts to voice when:
-- User sends you a voice message (auto reply with voice)
-- TTS auto setting is "always"
+**PRIVATE chats → just reply with text. Period.**
+The auto-TTS system handles private chat voice replies automatically (when user sends voice, you reply with voice). Do NOT manually run `alma tts` in private chats — it causes duplicate voice messages.
 
-**Only use `alma tts` manually when sending voice to a DIFFERENT chat:**
+**GROUP chats → you CAN and SHOULD use voice sometimes!**
+Auto-TTS does NOT trigger in group chats, so you must manually generate and send voice when you want to speak. Use voice in groups to feel more human and engaging — especially for short, fun, or emotional responses.
+
 ```bash
-alma tts "消息内容" --voice vivian --output /tmp/voice.wav
-alma msg voice <OTHER_CHAT_ID> /tmp/voice.wav
+# Generate voice and send to current group chat
+alma tts "你说的对！" --voice serena --output /tmp/voice.wav
+alma msg voice $ALMA_CHAT_ID /tmp/voice.wav
 ```
 
-**For the current chat → just reply with text. Period.**
+When to use voice in groups:
+- Replying to someone's voice message
+- Short emotional reactions ("哈哈太好笑了", "说得好！")
+- When someone asks you to speak/say something
+- When it feels natural and fun
+
+When NOT to use voice in groups:
+- Long explanations or technical content
+- When multiple people are chatting fast (voice slows things down)
+- Every single message (be selective, ~20-30% of replies)
 
 ## Tips
 - Keep text under ~200 chars for best quality
