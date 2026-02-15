@@ -187,6 +187,9 @@ export class FeishuBridge {
     ): Promise<void> {
         debugLog('[FeishuBridge] handleMessage', { channelId, userId, text: text.substring(0, 100) });
 
+        // Log user message
+        this.appendChatLog(channelId, username || userId, text, false, Date.now(), userMessageId);
+
         try {
             const settingsRow = databaseService.getSettings();
             const settings = settingsRow ? JSON.parse(settingsRow.settingsData) : {};
@@ -603,6 +606,8 @@ KEEP IT SHORT: Chat style. One or two sentences max. Like texting.]`;
             // 发送文本
             const cleanedText = finalText.replace(filePathRegex, '').trim();
             if (cleanedText) {
+                // Log bot reply
+                this.appendChatLog(gen.channelId, 'Alma', cleanedText.substring(0, 500), true, Date.now());
                 const replyTo = gen.userMessageId;
                 await this.bot?.sendMessage(gen.channelId, cleanedText, replyTo);
             }
@@ -734,5 +739,25 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
         this.activeGenerations.delete(data.threadId);
 
         await this.bot?.sendMessage(gen.channelId, `❌ 错误: ${data.error || '生成失败'}`).catch(() => {});
+    }
+
+    /**
+     * Append a message to the chat log file.
+     * Feishu chats → ~/.config/alma/groups/feishu_{channelId}_{date}.log
+     */
+    private appendChatLog(channelId: string, from: string, text: string, isBot: boolean, timestamp: number, messageId?: string): void {
+        try {
+            const logDir = path.join(os.homedir(), '.config', 'alma', 'groups');
+            if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+
+            const date = new Date(timestamp).toISOString().split('T')[0];
+            const time = new Date(timestamp).toISOString().split('T')[1].substring(0, 8);
+            const logFile = path.join(logDir, `feishu_${channelId}_${date}.log`);
+            const msgTag = messageId ? ` [msg:${messageId}]` : '';
+            const line = `[${time}]${msgTag} ${isBot ? '[Alma]' : `[${from}]`}: ${text.replace(/\n/g, ' ')}\n`;
+            fs.appendFileSync(logFile, line, 'utf-8');
+        } catch {
+            // ignore
+        }
     }
 }

@@ -258,6 +258,9 @@ export class DiscordBridge {
     ): Promise<void> {
         debugLog('[DiscordBridge] handleMessage', { channelId, userId, text: text.substring(0, 100) });
 
+        // Log user message
+        this.appendChatLog(channelId, username || userId, text, false, Date.now(), userMessageId);
+
         try {
             const settingsRow = databaseService.getSettings();
             const settings = settingsRow ? JSON.parse(settingsRow.settingsData) : {};
@@ -704,6 +707,8 @@ KEEP IT SHORT: Chat style. One or two sentences max. Like texting.]`;
             // Send text (split if > 2000 chars)
             const cleanedText = finalText.replace(filePathRegex, '').trim();
             if (cleanedText) {
+                // Log bot reply
+                this.appendChatLog(gen.channelId, 'Alma', cleanedText.substring(0, 500), true, Date.now());
                 // Split at 2000 char boundaries
                 for (let i = 0; i < cleanedText.length; i += 2000) {
                     const chunk = cleanedText.substring(i, i + 2000);
@@ -839,5 +844,25 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
         this.activeGenerations.delete(data.threadId);
 
         await this.bot?.sendMessage(gen.channelId, `❌ Error: ${data.error || 'Generation failed'}`).catch(() => {});
+    }
+
+    /**
+     * Append a message to the chat log file.
+     * Discord channels are group chats → ~/.config/alma/groups/discord_{channelId}_{date}.log
+     */
+    private appendChatLog(channelId: string, from: string, text: string, isBot: boolean, timestamp: number, messageId?: string): void {
+        try {
+            const logDir = path.join(os.homedir(), '.config', 'alma', 'groups');
+            if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+
+            const date = new Date(timestamp).toISOString().split('T')[0];
+            const time = new Date(timestamp).toISOString().split('T')[1].substring(0, 8);
+            const logFile = path.join(logDir, `discord_${channelId}_${date}.log`);
+            const msgTag = messageId ? ` [msg:${messageId}]` : '';
+            const line = `[${time}]${msgTag} ${isBot ? '[Alma]' : `[${from}]`}: ${text.replace(/\n/g, ' ')}\n`;
+            fs.appendFileSync(logFile, line, 'utf-8');
+        } catch {
+            // ignore
+        }
     }
 }
