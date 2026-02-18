@@ -1,23 +1,15 @@
 ---
 name: reactions
-description: React to the user's Telegram message with an emoji. Use when the message evokes a genuine emotional response.
+description: React to a message with an emoji. Works on Telegram, Discord, and Feishu.
 allowed-tools:
-  - Bash
+    - Bash
 ---
 
 # Reactions Skill
 
-React to a Telegram message with an emoji reaction.
+React to a message with an emoji reaction. Platform is auto-detected from the current chat context.
 
-## Set a Reaction
-
-```bash
-curl -s -X POST http://localhost:23001/api/reaction/set \
-  -H 'Content-Type: application/json' \
-  -d '{"emoji": "❤️"}'
-```
-
-React to a specific message (use the message ID from `[msg:xxx]` tags):
+## Telegram
 
 ```bash
 curl -s -X POST http://localhost:23001/api/reaction/set \
@@ -25,23 +17,40 @@ curl -s -X POST http://localhost:23001/api/reaction/set \
   -d '{"emoji": "👌", "messageId": 12345}'
 ```
 
-Response: `{"success": true, "emoji": "👌"}`
+## Discord
+
+```bash
+curl -s -X POST http://localhost:23001/api/discord/reaction \
+  -H 'Content-Type: application/json' \
+  -d '{"channelId": "CHANNEL_ID", "messageId": "MSG_ID", "emoji": "👌"}'
+```
+
+## Feishu
+
+Feishu uses emoji type strings (e.g. "THUMBSUP", "HEART", "LAUGH", "OK", "FIRE").
+
+```bash
+curl -s -X POST http://localhost:23001/api/feishu/messages/MSG_ID/reaction \
+  -H 'Content-Type: application/json' \
+  -d '{"emoji": "THUMBSUP"}'
+```
+
+Common Feishu emoji types: THUMBSUP, HEART, LAUGH, SURPRISED, CRY, OK, FIRE, CLAP, PRAY, MUSCLE, PARTY, FACEPALM, JIAYI (加一/+1)
 
 ## Emoji
 
-Choose any emoji that fits the mood naturally. The AI decides the best reaction — no hardcoded list. Common ones: 👍 ❤ 🎉 😂 😢 😮 🔥 🤔 👎 🙏 🥰 🤣 👌 🫡 💯 🤝
+Choose any emoji that fits the mood naturally. Common ones: 👍 ❤ 🎉 😂 😢 😮 🔥 🤔 👎 🙏 🥰 🤣 👌 🫡 💯 🤝
 
-Note: Telegram only allows certain emoji for reactions. If the API rejects one, it's not a big deal — just means that emoji isn't supported.
+Note: Each platform has different supported emoji. If rejected, just means that emoji isn't supported on the platform.
 
 ## When to Use
 
-- User's message evokes genuine emotion — excitement, gratitude, humor, surprise
+- Message evokes genuine emotion — excitement, gratitude, humor, surprise
 - Something funny or heartwarming
 - A simple acknowledgment when words aren't needed
-- **In group chats: when you agree to someone's request or promise to do something, react 👌 to their message** (use messageId from `[msg:xxx]`)
+- **In group chats: react 👌 when you agree to someone's request** (use messageId from `[msg:xxx]`)
 
 ## When NOT to Use
 
 - Don't react to every message
 - Neutral or factual messages don't need reactions
-- Only works for Telegram messages

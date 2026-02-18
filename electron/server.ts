@@ -1769,6 +1769,18 @@ export class APIServer {
             }
         });
 
+        this.app.post('/api/discord/reaction', async (req, res) => {
+            try {
+                const { channelId, messageId, emoji } = req.body;
+                if (!channelId || !messageId || !emoji) return res.status(400).json({ error: 'channelId, messageId, emoji required' });
+                if (!this.discordBridge) return res.status(400).json({ error: 'Discord bot not active' });
+                const ok = await this.discordBridge.setReaction(channelId, messageId, emoji);
+                res.json({ ok });
+            } catch (error: any) {
+                res.status(500).json({ error: error.message });
+            }
+        });
+
         // ── Feishu group send endpoint ──
         this.app.post('/api/feishu/chats/:chatId/send', async (req, res) => {
             try {
@@ -1779,6 +1791,20 @@ export class APIServer {
                 if (!this.feishuBridge) return res.status(400).json({ error: 'Feishu bot not active' });
                 const messageId = await this.feishuBridge.sendMessage(chatId, message);
                 res.json({ ok: true, messageId });
+            } catch (error: any) {
+                res.status(500).json({ error: error.message });
+            }
+        });
+
+        this.app.post('/api/feishu/messages/:messageId/reaction', async (req, res) => {
+            try {
+                const { messageId } = req.params;
+                const { emoji } = req.body;
+                if (!messageId) return res.status(400).json({ error: 'Invalid messageId' });
+                if (!emoji) return res.status(400).json({ error: 'emoji required' });
+                if (!this.feishuBridge) return res.status(400).json({ error: 'Feishu bot not active' });
+                const ok = await this.feishuBridge.setReaction(messageId, emoji);
+                res.json({ ok });
             } catch (error: any) {
                 res.status(500).json({ error: error.message });
             }

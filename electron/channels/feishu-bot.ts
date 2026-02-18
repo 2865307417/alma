@@ -356,6 +356,31 @@ export class FeishuBot {
         return this.sendMessage(chatId, text);
     }
 
+    async setReaction(messageId: string, emojiType: string): Promise<boolean> {
+        try {
+            const token = await this.getTenantAccessToken();
+            const resp = await fetch(`https://open.feishu.cn/open-apis/im/v1/messages/${messageId}/reactions`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                    reaction_type: { emoji_type: emojiType },
+                }),
+            });
+            const data = await resp.json();
+            if (data.code !== 0) {
+                debugLog('[FeishuBot] setReaction error:', data.msg);
+                return false;
+            }
+            return true;
+        } catch (err) {
+            debugLog('[FeishuBot] setReaction error:', err instanceof Error ? err.message : err);
+            return false;
+        }
+    }
+
     // ── Group History ──
 
     addToGroupHistory(chatId: string, senderName: string, text: string, isBot: boolean, username?: string, userId?: string, messageId?: string): void {

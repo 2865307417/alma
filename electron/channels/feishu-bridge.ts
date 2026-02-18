@@ -133,6 +133,10 @@ export class FeishuBridge {
         return this.bot?.sendFile(chatId, filePath, caption) ?? null;
     }
 
+    async setReaction(messageId: string, emoji: string): Promise<boolean> {
+        return this.bot?.setReaction(messageId, emoji) ?? false;
+    }
+
     // ── Internal ──
 
     private connectWebSocket(): void {

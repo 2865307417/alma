@@ -155,6 +155,10 @@ export class DiscordBridge {
         return this.bot?.sendDM(userId, text) ?? null;
     }
 
+    async setReaction(channelId: string, messageId: string, emoji: string): Promise<boolean> {
+        return this.bot?.setReaction(channelId, messageId, emoji) ?? false;
+    }
+
     async deleteMessage(channelId: string, messageId: string): Promise<boolean> {
         return this.bot?.deleteMessage(channelId, messageId) ?? false;
     }
