@@ -9035,7 +9035,7 @@ Be strict - only mark as duplicate if the information is truly redundant.`;
             }
 
             // Cleanup outdated temporary memories based on conversation context
-            await this.cleanupTemporaryMemories(conversationText, aiModel, embeddingProvider, deletedMemories);
+            await this.cleanupTemporaryMemories(conversationText, aiModel, embeddingProvider, deletedMemories, memoryLinkedIds);
         } catch (error) {
             console.error('[Memory] Error summarizing and storing memories:', error);
         }
@@ -9050,7 +9050,8 @@ Be strict - only mark as duplicate if the information is truly redundant.`;
         conversationText: string,
         aiModel: LanguageModel,
         embeddingProvider: EmbeddingProvider,
-        deletedMemories: Array<{ id: string; content: string }>
+        deletedMemories: Array<{ id: string; content: string }>,
+        memoryLinkedIds?: string[]
     ): Promise<void> {
         try {
             // Generate embedding for the conversation to find related temporary memories
@@ -17590,8 +17591,26 @@ ${result.logs}
                 {
                     enabled: discord.enabled,
                     botToken: discord.botToken,
-                    allowedGuildIds: discord.allowedGuildIds || [],
-                    allowedChannelIds: discord.allowedChannelIds || [],
+                    allowedGuildIds: Array.isArray(discord.allowedGuildIds)
+                        ? discord.allowedGuildIds
+                        : (() => {
+                              try {
+                                  const v = JSON.parse(discord.allowedGuildIds);
+                                  return Array.isArray(v) ? v : [];
+                              } catch {
+                                  return [];
+                              }
+                          })(),
+                    allowedChannelIds: Array.isArray(discord.allowedChannelIds)
+                        ? discord.allowedChannelIds
+                        : (() => {
+                              try {
+                                  const v = JSON.parse(discord.allowedChannelIds);
+                                  return Array.isArray(v) ? v : [];
+                              } catch {
+                                  return [];
+                              }
+                          })(),
                 },
                 this.port
             );
