@@ -897,6 +897,42 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
 
             if (!finalText) return;
 
+            // Dedup: if AI already sent the same text via `alma discord send` tool, skip it
+            try {
+                const messages = databaseService.getMessagesByThreadId(data.threadId);
+                const lastAsst = [...messages].reverse().find((m: any) => {
+                    const msg = typeof m.message === 'string' ? JSON.parse(m.message) : m.message;
+                    return msg.role === 'assistant';
+                });
+                if (lastAsst) {
+                    const msg = typeof lastAsst.message === 'string' ? JSON.parse(lastAsst.message) : lastAsst.message;
+                    const toolParts = (msg.parts || []).filter((p: any) => (p.type || '').startsWith('tool-'));
+                    const sentViaTool = new Set<string>();
+                    for (const tp of toolParts) {
+                        const cmd = tp.input?.command || '';
+                        // Match: alma discord send <channelId> "message" or alma discord dm <userId> "message"
+                        const m = cmd.match(/alma\s+discord\s+(?:send|dm)\s+\S+\s+"([^"]+)"/);
+                        if (m) sentViaTool.add(m[1]);
+                    }
+                    if (sentViaTool.size > 0) {
+                        // Normalize and check if finalText matches any tool-sent message
+                        const normalizedFinal = finalText.replace(/[''""]/g, '').trim();
+                        for (const sent of sentViaTool) {
+                            const normalizedSent = sent.replace(/[''""]/g, '').trim();
+                            if (normalizedFinal === normalizedSent) {
+                                debugLog('[DiscordBridge] Skipping duplicate — text already sent via alma discord send tool');
+                                finalText = '';
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch {
+                /* ignore dedup errors */
+            }
+
+            if (!finalText) return;
+
             // Suppress "(sent)" status — AI outputs this when it already sent content via tool
             {
                 const t = finalText
