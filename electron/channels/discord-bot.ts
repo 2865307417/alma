@@ -93,6 +93,26 @@ export class DiscordBot {
         });
 
         this.client.on('messageCreate', msg => this.handleMessage(msg));
+
+        this.client.on('error', err => {
+            console.error('[DiscordBot] Client error:', err.message);
+        });
+
+        this.client.on('shardDisconnect', (event, shardId) => {
+            console.warn(`[DiscordBot] Shard ${shardId} disconnected (code ${event.code}). Will auto-reconnect.`);
+        });
+
+        this.client.on('shardReconnecting', shardId => {
+            console.log(`[DiscordBot] Shard ${shardId} reconnecting...`);
+        });
+
+        this.client.on('shardResume', (shardId, replayedEvents) => {
+            console.log(`[DiscordBot] Shard ${shardId} resumed (replayed ${replayedEvents} events)`);
+        });
+
+        this.client.on('shardError', (err, shardId) => {
+            console.error(`[DiscordBot] Shard ${shardId} error:`, err.message);
+        });
     }
 
     private async handleMessage(msg: Message): Promise<void> {
