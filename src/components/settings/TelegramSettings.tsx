@@ -22,6 +22,7 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
     const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
     const [testResult, setTestResult] = useState<string>('');
     const [detectStatus, setDetectStatus] = useState<'idle' | 'detecting'>('idle');
+    const [detectMessage, setDetectMessage] = useState('');
     const [detectedUsers, setDetectedUsers] = useState<Array<{ id: string; firstName: string; username?: string }>>([]);
 
     const rawTelegram = settings.telegram || { enabled: false, botToken: '', allowedUserIds: [], defaultModel: '' };
@@ -55,6 +56,7 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
         if (!telegram.botToken) return;
         setDetectStatus('detecting');
         setDetectedUsers([]);
+        setDetectMessage('');
         try {
             const resp = await fetch('/api/settings/detect-telegram-users', {
                 method: 'POST',
@@ -64,11 +66,13 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
             const data = await resp.json();
             if (data.ok && data.users?.length > 0) {
                 setDetectedUsers(data.users);
+                setDetectMessage(`Found ${data.users.length} user(s)`);
             } else {
                 setDetectedUsers([]);
+                setDetectMessage('No users found. Send a message to the bot first, then try again.');
             }
         } catch {
-            /* ignore */
+            setDetectMessage('Detection failed');
         }
         setDetectStatus('idle');
     };
@@ -221,7 +225,8 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
                             <div className="space-y-2">
                                 <Label className="text-sm">Allowed User IDs</Label>
                                 <p className="text-xs text-muted-foreground">
-                                    Only these Telegram users can interact with the bot. Leave empty to allow everyone.
+                                    Only these Telegram users can interact with the bot. Leave empty to allow everyone. Send a message to the bot first, then
+                                    click Detect to auto-discover user IDs.
                                 </p>
                                 <div className="flex gap-2">
                                     <Input
@@ -245,6 +250,7 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
                                         )}
                                     </Button>
                                 </div>
+                                {detectMessage && detectedUsers.length === 0 && <p className="text-xs text-muted-foreground mt-1">{detectMessage}</p>}
                                 {detectedUsers.length > 0 && (
                                     <div className="space-y-1 mt-2">
                                         <p className="text-xs text-muted-foreground">Detected users (click to add):</p>
