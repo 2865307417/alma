@@ -58,6 +58,7 @@ interface ActiveGeneration {
     responseSent?: boolean;
     hadToolCalls?: boolean;
     isCommitmentFollowup?: boolean;
+    isGroupChat?: boolean;
     startTime?: number;
 }
 
@@ -401,6 +402,7 @@ export class DiscordBridge {
                 stopTyping,
                 generationTimer,
                 earlySentText: '',
+                isGroupChat,
             });
 
             // Channel-specific default model takes priority over thread's stored model,
@@ -863,7 +865,7 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
                 // Split at 2000 char boundaries
                 for (let i = 0; i < cleanedText.length; i += 2000) {
                     const chunk = cleanedText.substring(i, i + 2000);
-                    const replyTo = i === 0 ? gen.userMessageId : undefined;
+                    const replyTo = i === 0 && gen.isGroupChat ? gen.userMessageId : undefined;
                     await this.bot?.sendMessage(gen.channelId, chunk, replyTo);
                 }
             }

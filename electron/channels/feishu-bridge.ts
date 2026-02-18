@@ -57,6 +57,7 @@ interface ActiveGeneration {
     responseSent?: boolean;
     hadToolCalls?: boolean;
     isCommitmentFollowup?: boolean;
+    isGroupChat?: boolean;
     startTime?: number;
 }
 
@@ -81,7 +82,8 @@ export class FeishuBridge {
         }
 
         this.bot = new FeishuBot(this.settings, {
-            onMessage: (chatId, userId, text, username, messageId, imagePaths) => this.handleMessage(chatId, userId, text, username, messageId, imagePaths),
+            onMessage: (chatId, userId, text, username, messageId, imagePaths, isGroup) =>
+                this.handleMessage(chatId, userId, text, username, messageId, imagePaths, isGroup),
             onCommand: (chatId, userId, command, args) => this.handleCommand(chatId, userId, command, args),
         });
 
@@ -190,8 +192,10 @@ export class FeishuBridge {
         text: string,
         username?: string,
         userMessageId?: string,
-        imagePaths?: string[]
+        imagePaths?: string[],
+        isGroup?: boolean
     ): Promise<void> {
+        const isGroupChat = !!isGroup;
         debugLog('[FeishuBridge] handleMessage', { channelId, userId, text: text.substring(0, 100) });
 
         // Log user message
@@ -203,7 +207,7 @@ export class FeishuBridge {
             const feishuDefaultModel = settings?.feishu?.defaultModel;
             const defaultModel = feishuDefaultModel || settings?.chat?.defaultModel;
 
-            const mappingUserId = 'group';
+            const mappingUserId = isGroupChat ? 'group' : userId;
             // eslint-disable-next-line prefer-const
             let { threadId, isNew } = await channelMappingService.getOrCreateMapping('feishu', channelId, mappingUserId, defaultModel);
 
@@ -277,6 +281,7 @@ export class FeishuBridge {
                 completed: false,
                 generationTimer,
                 earlySentText: '',
+                isGroupChat,
             });
 
             // Channel-specific default model takes priority over thread's stored model,
@@ -653,7 +658,7 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
             if (cleanedText) {
                 // Log bot reply
                 this.appendChatLog(gen.channelId, 'Alma', cleanedText.substring(0, 500), true, Date.now());
-                const replyTo = gen.userMessageId;
+                const replyTo = gen.isGroupChat ? gen.userMessageId : undefined;
                 await this.bot?.sendMessage(gen.channelId, cleanedText, replyTo);
             }
 
