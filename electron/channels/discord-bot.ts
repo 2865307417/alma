@@ -49,7 +49,15 @@ export class DiscordBot {
     private pendingDetection: Map<string, { senderName: string; text: string; msg: Message }[]> = new Map();
     private static readonly DETECTION_DEBOUNCE_MS = 1500;
 
-    private onMessage: (channelId: string, userId: string, text: string, username?: string, messageId?: string, imagePaths?: string[]) => void;
+    private onMessage: (
+        channelId: string,
+        userId: string,
+        text: string,
+        username?: string,
+        messageId?: string,
+        imagePaths?: string[],
+        isGuild?: boolean
+    ) => void;
     private onCommand: (channelId: string, userId: string, command: string, args: string) => void;
     private onShouldRespond: (channelId: string, senderName: string, text: string, history: GroupMessage[]) => Promise<boolean>;
 
@@ -58,7 +66,15 @@ export class DiscordBot {
         opts: {
             allowedGuildIds?: string[];
             allowedChannelIds?: string[];
-            onMessage: (channelId: string, userId: string, text: string, username?: string, messageId?: string, imagePaths?: string[]) => void;
+            onMessage: (
+                channelId: string,
+                userId: string,
+                text: string,
+                username?: string,
+                messageId?: string,
+                imagePaths?: string[],
+                isGuild?: boolean
+            ) => void;
             onCommand: (channelId: string, userId: string, command: string, args: string) => void;
             onShouldRespond: (channelId: string, senderName: string, text: string, history: GroupMessage[]) => Promise<boolean>;
         }
@@ -232,7 +248,7 @@ export class DiscordBot {
                 return;
             }
 
-            this.onMessage(channelId, userId, processedText, username, msg.id, imagePaths.length > 0 ? imagePaths : undefined);
+            this.onMessage(channelId, userId, processedText, username, msg.id, imagePaths.length > 0 ? imagePaths : undefined, isGuild);
         } else if (isGuild) {
             // Debounced detection for undirected group messages
             this.queueForDetection(channelId, senderName, text, msg);
@@ -288,7 +304,7 @@ export class DiscordBot {
                             })
                             .join('\n');
 
-                        this.onMessage(channelId, userId, processedText, username, lastMsg.id);
+                        this.onMessage(channelId, userId, processedText, username, lastMsg.id, undefined, isGuild);
                     }
                 } catch (err) {
                     console.error('[DiscordBot] Detection error:', err);

@@ -85,8 +85,8 @@ export class DiscordBridge {
         this.bot = new DiscordBot(this.settings.botToken, {
             allowedGuildIds: this.settings.allowedGuildIds,
             allowedChannelIds: this.settings.allowedChannelIds,
-            onMessage: (channelId, userId, text, username, messageId, imagePaths) =>
-                this.handleMessage(channelId, userId, text, username, messageId, imagePaths),
+            onMessage: (channelId, userId, text, username, messageId, imagePaths, isGuild) =>
+                this.handleMessage(channelId, userId, text, username, messageId, imagePaths, isGuild),
             onCommand: (channelId, userId, command, args) => this.handleCommand(channelId, userId, command, args),
             onShouldRespond: (channelId, senderName, text, history) => this.checkShouldRespond(channelId, senderName, text, history),
         });
@@ -298,8 +298,10 @@ export class DiscordBridge {
         text: string,
         username?: string,
         userMessageId?: string,
-        imagePaths?: string[]
+        imagePaths?: string[],
+        isGuild?: boolean
     ): Promise<void> {
+        const isGroupChat = !!isGuild;
         debugLog('[DiscordBridge] handleMessage', { channelId, userId, text: text.substring(0, 100) });
 
         // Log user message
@@ -319,8 +321,8 @@ export class DiscordBridge {
                 defaultModel
             );
 
-            // Use 'group' userId for guild channels (shared thread per channel)
-            const mappingUserId = 'group';
+            // Use 'group' userId for guild channels (shared thread per channel), actual userId for DMs
+            const mappingUserId = isGroupChat ? 'group' : userId;
 
             // eslint-disable-next-line prefer-const
             let { threadId, isNew } = await channelMappingService.getOrCreateMapping('discord', channelId, mappingUserId, defaultModel);
