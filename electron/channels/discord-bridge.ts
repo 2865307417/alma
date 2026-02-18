@@ -464,6 +464,39 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
                     }
                 }
 
+                // Auto-create basic profile for new Discord users
+                if (userId && (username || text.match(/\[From:\s*([^(@\]]+)/))) {
+                    try {
+                        const peopleDir = path.join(os.homedir(), '.config', 'alma', 'people');
+                        if (!fs.existsSync(peopleDir)) fs.mkdirSync(peopleDir, { recursive: true });
+                        const fromMatch = text.match(/\[From:\s*([^(@\]]+)/);
+                        const displayName = fromMatch ? fromMatch[1].trim() : username || '';
+                        const safeName = (displayName || username || userId).replace(/[/\\:*?"<>|]/g, '_').substring(0, 50);
+                        if (safeName) {
+                            // Check if any existing profile already has this discord_id
+                            const existingFiles = fs.readdirSync(peopleDir).filter((f: string) => f.endsWith('.md'));
+                            let exists = false;
+                            for (const f of existingFiles) {
+                                const content = fs.readFileSync(path.join(peopleDir, f), 'utf-8');
+                                if (content.includes(`discord_id: "${userId}"`) || content.includes(`discord_id: ${userId}`)) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists) {
+                                const profilePath = path.join(peopleDir, `${safeName}.md`);
+                                if (!fs.existsSync(profilePath)) {
+                                    const content = `---\ndiscord_id: "${userId}"\ndiscord_username: "${username || ''}"\n---\nDiscord user. First seen in Discord chat.`;
+                                    fs.writeFileSync(profilePath, content);
+                                    console.log(`[Discord] Auto-created profile for ${safeName} (discord_id: ${userId})`);
+                                }
+                            }
+                        }
+                    } catch {
+                        // ignore profile creation errors
+                    }
+                }
+
                 // Auto-inject sender's people profile for personalized responses
                 let senderProfileContext = '';
                 if (username || userId || text.match(/\[From: ([^\]]+)]/)) {
@@ -547,7 +580,13 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
                     // ignore
                 }
 
-                const fullText = `${platformHint}${groupChatContext}${senderProfileContext}${peopleContext}\n\n${text}`;
+                // Profiling mindset for group chats (same as Telegram bridge)
+                let profilingPrompt = '';
+                if (isGroupChat) {
+                    profilingPrompt = `\n\nPROFILING MINDSET: Be curious about every person in the group! Mentally note: their name, gender, location, job, personality, language, interests, relationship to others. Update their profile whenever you learn something new. If someone is new or you haven't profiled them yet, run "alma people show <name>" to check, and flesh out their profile based on what they say and how they say it. For Discord users, always include discord_id and discord_username in the YAML frontmatter.`;
+                }
+
+                const fullText = `${platformHint}${groupChatContext}${senderProfileContext}${peopleContext}${profilingPrompt}\n\n${text}`;
                 const parts: Array<Record<string, unknown>> = [{ type: 'text', text: fullText }];
 
                 // Add images
