@@ -464,8 +464,18 @@ export class CronService {
         try {
             switch (job.scheduleType) {
                 case 'at': {
-                    const targetTime = new Date(job.schedule).getTime();
-                    const delay = targetTime - Date.now();
+                    let delay: number;
+                    // Support relative time strings like "20m", "2h", "1d"
+                    if (/^\d+(s|m|h|d)$/.test(job.schedule)) {
+                        delay = parseInterval(job.schedule);
+                    } else {
+                        const targetTime = new Date(job.schedule).getTime();
+                        if (isNaN(targetTime)) {
+                            console.error(`[CronService] Invalid schedule for at job "${job.name}": ${job.schedule}`);
+                            return;
+                        }
+                        delay = targetTime - Date.now();
+                    }
                     if (delay <= 0) {
                         console.log(`[CronService] One-shot job "${job.name}" is in the past, executing now`);
                         this.executeJob(job);
@@ -570,7 +580,9 @@ export class CronService {
             role: 'user',
             parts: [{ type: 'text', text: `[System Event - CronJob "${job.name}"]: ${messageText}` }],
         });
-        sqlite.prepare('INSERT INTO chat_messages (id, thread_id, message, created_at) VALUES (?, ?, ?, ?)').run(randomUUID(), threadId, msgData, now);
+        sqlite
+            .prepare('INSERT INTO chat_messages (id, thread_id, message, created_at, timestamp) VALUES (?, ?, ?, ?, ?)')
+            .run(randomUUID(), threadId, msgData, now, now);
 
         console.log(`[CronService] Injected system event into thread ${threadId} (no LLM call)`);
         this.recordRun(job.id, 'injected (main session, no LLM)', null);
