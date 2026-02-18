@@ -549,6 +549,55 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
         }
     }
 
+    private async sendFilesFromToolResults(channelId: string, threadId: string, alreadySent: Set<string>): Promise<void> {
+        try {
+            const messages = databaseService.getMessagesByThreadId(threadId);
+            const lastAsst = [...messages].reverse().find((m: any) => {
+                const msg = typeof m.message === 'string' ? JSON.parse(m.message) : m.message;
+                return msg.role === 'assistant';
+            });
+            if (!lastAsst) return;
+
+            const parsed = typeof lastAsst.message === 'string' ? JSON.parse(lastAsst.message) : lastAsst.message;
+            const parts = parsed.parts || [];
+            const filePathRegex = /([/~](?:[^\s`"'<>()[\]{}])+\.\w+)/g;
+
+            const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'tiff', 'heic', 'heif', 'avif']);
+
+            for (const part of parts) {
+                const partType = part.type || '';
+                if (!partType.startsWith('tool-')) continue;
+                const text = typeof part.result === 'string' ? part.result : part.text || '';
+                if (!text) continue;
+                for (const match of text.matchAll(filePathRegex)) {
+                    let fp = match[1].replace(/[.,;:!?)]+$/, '');
+                    if (fp.startsWith('~')) fp = fp.replace('~', process.env.HOME || os.homedir());
+                    if (fp.includes('/selfies/') || fp.includes('/alma/selfies')) continue;
+                    if (alreadySent.has(fp)) continue;
+                    if (!fs.existsSync(fp)) continue;
+                    try {
+                        if (!fs.statSync(fp).isFile()) continue;
+                    } catch {
+                        continue;
+                    }
+                    const ext = path.extname(fp).replace('.', '').toLowerCase();
+                    try {
+                        if (IMAGE_EXTS.has(ext)) {
+                            await this.bot?.sendPhoto(channelId, fp);
+                        } else {
+                            await this.bot?.sendFile(channelId, fp);
+                        }
+                        alreadySent.add(fp);
+                    } catch (err) {
+                        debugLog(`[FeishuBridge] Failed to send tool result file ${fp}:`, err);
+                    }
+                }
+            }
+        } catch (err) {
+            debugLog('[FeishuBridge] sendFilesFromToolResults error:', err);
+        }
+    }
+
     private async handleGenerationCompleted(data: { threadId: string }): Promise<void> {
         const gen = this.activeGenerations.get(data.threadId);
 
@@ -675,6 +724,9 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
                     await this.bot?.sendFile(gen.channelId, fp);
                 }
             }
+
+            // Also send files found in tool results (like Telegram bridge does)
+            await this.sendFilesFromToolResults(gen.channelId, gen.threadId, new Set(filePaths));
         } catch (err) {
             debugLog('[FeishuBridge] handleGenerationCompleted error:', err);
             if (gen.accumulatedText?.trim()) {
