@@ -58,12 +58,7 @@ export function TelegramSettings({ settings, onUpdate }: TelegramSettingsProps) 
         setDetectedUsers([]);
         setDetectMessage('');
         try {
-            const resp = await fetch('/api/settings/detect-telegram-users', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ botToken: telegram.botToken }),
-            });
-            const data = await resp.json();
+            const data = await settingsApiService.detectTelegramUsers(telegram.botToken);
             if (data.ok && data.users?.length > 0) {
                 setDetectedUsers(data.users);
                 setDetectMessage(`Found ${data.users.length} user(s)`);

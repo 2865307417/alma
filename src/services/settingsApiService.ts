@@ -202,12 +202,29 @@ export class SettingsAPIService {
         }
     }
 
-    async testTelegram(botToken: string, chatId?: string, autoDiscover?: boolean): Promise<{ ok: boolean; bot?: { username: string; first_name: string }; messageSent?: boolean; sendError?: string; error?: string }> {
+    async testTelegram(
+        botToken: string,
+        chatId?: string,
+        autoDiscover?: boolean
+    ): Promise<{ ok: boolean; bot?: { username: string; first_name: string }; messageSent?: boolean; sendError?: string; error?: string }> {
         await this.ensureInitialized();
         const response = await fetch(`${this.baseURL}/api/settings/test-telegram`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ botToken, chatId, autoDiscover }),
+        });
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return await response.json();
+    }
+
+    async detectTelegramUsers(botToken: string): Promise<{ ok: boolean; users?: Array<{ id: string; firstName: string; username?: string }>; error?: string }> {
+        await this.ensureInitialized();
+        const response = await fetch(`${this.baseURL}/api/settings/detect-telegram-users`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ botToken }),
         });
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
