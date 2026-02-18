@@ -808,10 +808,13 @@ NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", 
         const gen = this.activeGenerations.get(data.threadId);
 
         if (gen?.responseSent) return;
+        if (this.recentlySentThreads.has(data.threadId)) return;
+
+        // Mark early to prevent any concurrent delivery
+        this.recentlySentThreads.add(data.threadId);
+        setTimeout(() => this.recentlySentThreads.delete(data.threadId), 60_000);
 
         if (!gen) {
-            if (this.recentlySentThreads.has(data.threadId)) return;
-
             // Fallback recovery
             try {
                 const sqlite = databaseService.getSqlite();
