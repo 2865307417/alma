@@ -1741,6 +1741,22 @@ export class APIServer {
             }
         });
 
+        this.app.delete('/api/discord/channels/:channelId/messages/:messageId', async (req, res) => {
+            try {
+                const { channelId, messageId } = req.params;
+                if (!this.discordBridge) return res.status(400).json({ error: 'Discord bot not active' });
+                const ok = await this.discordBridge.deleteMessage(channelId, messageId);
+                if (ok) {
+                    res.json({ ok: true });
+                } else {
+                    res.status(500).json({ error: 'Failed to delete message' });
+                }
+            } catch (error: unknown) {
+                const msg = error instanceof Error ? error.message : 'Unknown error';
+                res.status(500).json({ error: msg });
+            }
+        });
+
         this.app.get('/api/discord/stickers', async (req, res) => {
             try {
                 if (!this.discordBridge) return res.status(400).json({ error: 'Discord bot not active' });

@@ -76,6 +76,15 @@ alma discord dm <userId> "Hello, this is a private message!"
 - The user must share a server with the bot, or have DMs enabled
 - userId is the Discord numeric user ID (find in people profiles under `discord_id`)
 
+## Delete Messages
+
+```bash
+# Delete (retract) a message
+alma discord delete <channelId> <messageId>
+```
+
+- Bot can only delete its own messages, or messages in channels where it has Manage Messages permission
+
 ## Bot Commands (in Discord)
 
 Users can use these commands in Discord:

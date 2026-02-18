@@ -154,6 +154,10 @@ export class DiscordBridge {
         return this.bot?.sendDM(userId, text) ?? null;
     }
 
+    async deleteMessage(channelId: string, messageId: string): Promise<boolean> {
+        return this.bot?.deleteMessage(channelId, messageId) ?? false;
+    }
+
     /**
      * Read owner's Discord ID from USER.md frontmatter, fallback to settings or placeholder.
      */

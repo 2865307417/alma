@@ -1985,8 +1985,22 @@ Environment:
                 console.error('Error sending Discord DM:', err.message || err);
                 process.exit(1);
             }
+        } else if (subcmd === 'delete') {
+            const channelId = args[2];
+            const messageId = args[3];
+            if (!channelId || !messageId) {
+                console.error('Usage: alma discord delete <channelId> <messageId>');
+                process.exit(1);
+            }
+            try {
+                await api('DELETE', `/api/discord/channels/${channelId}/messages/${messageId}`);
+                console.log('✅ Message deleted.');
+            } catch (err) {
+                console.error('Error deleting Discord message:', err.message || err);
+                process.exit(1);
+            }
         } else {
-            console.error('Usage: alma discord <send|dm|sticker|sticker-list|sticker-find> [args]');
+            console.error('Usage: alma discord <send|dm|delete|sticker|sticker-list|sticker-find> [args]');
             process.exit(1);
         }
         process.exit(0);
