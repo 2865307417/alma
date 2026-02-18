@@ -124,12 +124,8 @@ export class DiscordBot {
         const isGuild = !!msg.guild;
         const isDM = !isGuild;
 
-        // Access control
-        // NOTE: Discord DMs are a separate entry point; if you only whitelist guild/channel,
-        // DMs would otherwise bypass the checks.
-        if (isDM) {
-            return;
-        }
+        // Access control for guild messages
+        // DMs are allowed through (private conversation with the bot)
         if (isGuild) {
             if (this.allowedGuildIds.size > 0 && !this.allowedGuildIds.has(msg.guild!.id)) return;
             if (this.allowedChannelIds.size > 0 && !this.allowedChannelIds.has(channelId)) return;
