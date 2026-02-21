@@ -2237,6 +2237,33 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
         }
     }
 
+    /** Build env with proxy settings for subprocess (pip install, HuggingFace downloads) */
+    private getProxyEnv(): Record<string, string> {
+        const env: Record<string, string> = { ...(process.env as Record<string, string>) };
+        try {
+            const settingsRow = databaseService.getSettings();
+            if (settingsRow) {
+                const settings = JSON.parse(settingsRow.settingsData);
+                const proxy = settings?.network?.proxy;
+                if (proxy?.enabled && proxy?.host && proxy?.port) {
+                    const auth = proxy.username ? `${proxy.username}:${proxy.password || ''}@` : '';
+                    const scheme = proxy.type === 'socks5' ? 'socks5' : proxy.type || 'http';
+                    const proxyUrl = `${scheme}://${auth}${proxy.host}:${proxy.port}`;
+                    env.HTTP_PROXY = proxyUrl;
+                    env.HTTPS_PROXY = proxyUrl;
+                    env.http_proxy = proxyUrl;
+                    env.https_proxy = proxyUrl;
+                    // HuggingFace hub also respects these
+                    env.HF_HUB_DOWNLOAD_TIMEOUT = '120';
+                    debugLog(`[MessageBridge] Proxy configured for TTS subprocess: ${scheme}://${proxy.host}:${proxy.port}`);
+                }
+            }
+        } catch {
+            // ignore settings read errors
+        }
+        return env;
+    }
+
     private async localQwenTts(text: string, voice?: string): Promise<Buffer | null> {
         try {
             const { execFileSync, execSync } = await import('child_process');
@@ -2247,6 +2274,7 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
             const ttsDir = pathMod.default.join(os.default.homedir(), '.config', 'alma', 'tts');
             const pythonPath = pathMod.default.join(ttsDir, '.venv', 'bin', 'python3');
             const scriptPath = pathMod.default.join(ttsDir, 'tts_cli.py');
+            const proxyEnv = this.getProxyEnv();
 
             // Auto-setup: copy bundled scripts and create venv if needed
             if (!fs.existsSync(scriptPath)) {
@@ -2268,11 +2296,11 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
             if (!fs.existsSync(pythonPath)) {
                 debugLog('[MessageBridge] Creating Qwen3-TTS venv...');
                 try {
-                    execSync(`python3 -m venv "${pathMod.default.join(ttsDir, '.venv')}"`, { timeout: 60000 });
+                    execSync(`python3 -m venv "${pathMod.default.join(ttsDir, '.venv')}"`, { timeout: 60000, env: proxyEnv });
                     const pipPath = pathMod.default.join(ttsDir, '.venv', 'bin', 'pip');
                     const reqPath = pathMod.default.join(ttsDir, 'requirements.txt');
                     if (fs.existsSync(reqPath)) {
-                        execSync(`"${pipPath}" install -r "${reqPath}"`, { timeout: 600000, encoding: 'utf-8' });
+                        execSync(`"${pipPath}" install -r "${reqPath}"`, { timeout: 600000, encoding: 'utf-8', env: proxyEnv });
                     }
                     debugLog('[MessageBridge] Qwen3-TTS venv created successfully');
                 } catch (venvErr) {
@@ -2291,6 +2319,7 @@ Reply with ONLY "YES" or "NO". Nothing else.`,
             execFileSync(pythonPath, [scriptPath, '--text', ttsText, '--voice', ttsVoice, '--models-dir', modelsDir, '--output', outputPath], {
                 timeout: 300000,
                 encoding: 'utf-8',
+                env: proxyEnv,
             });
 
             if (fs.existsSync(outputPath)) {

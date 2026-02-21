@@ -1984,10 +1984,24 @@ export class APIServer {
                         return;
                     }
 
+                    // Build proxy env for HuggingFace model downloads
+                    const proxyEnv: Record<string, string> = { ...(process.env as Record<string, string>) };
+                    const proxySettings = settings?.network?.proxy;
+                    if (proxySettings?.enabled && proxySettings?.host && proxySettings?.port) {
+                        const auth = proxySettings.username ? `${proxySettings.username}:${proxySettings.password || ''}@` : '';
+                        const scheme = proxySettings.type === 'socks5' ? 'socks5' : proxySettings.type || 'http';
+                        const proxyUrl = `${scheme}://${auth}${proxySettings.host}:${proxySettings.port}`;
+                        proxyEnv.HTTP_PROXY = proxyUrl;
+                        proxyEnv.HTTPS_PROXY = proxyUrl;
+                        proxyEnv.http_proxy = proxyUrl;
+                        proxyEnv.https_proxy = proxyUrl;
+                    }
+
                     const { execSync } = await import('child_process');
                     execSync(`${python} ${script} --text ${JSON.stringify(text)} --voice ${voiceId} --output ${outputPath}`, {
                         timeout: 30000,
                         encoding: 'utf-8',
+                        env: proxyEnv,
                     });
 
                     if (!fs.existsSync(outputPath)) {
