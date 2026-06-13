@@ -357,14 +357,113 @@ const GREETING_PATTERNS: RegExp[] = [
     /^(안녕|안녕하세요)[\s!?~]*$/i,
 ];
 
+// Inline hidden channel the model uses to hand us a one-line task overview for
+// the desktop notification. The model is instructed (see <notification_protocol>
+// in the system prompt) to end every reply with a single
+// `<alma_notification>…</alma_notification>` block; we strip it from everything
+// the user sees / we persist and surface its content as the notification body.
+export const ALMA_NOTIFICATION_OPEN = '<alma_notification>';
+export const ALMA_NOTIFICATION_CLOSE = '</alma_notification>';
+
+/**
+ * Drop the longest suffix of `s` that is a *proper prefix* of the opening tag,
+ * so a partially-arrived "<alma_no" never flashes on screen during streaming.
+ * A literal "<" that never grows into the tag is revealed on the next tick once
+ * it diverges from the opening tag.
+ */
+function withholdPartialAlmaTagSuffix(s: string): string {
+    const maxLen = Math.min(s.length, ALMA_NOTIFICATION_OPEN.length - 1);
+    for (let n = maxLen; n > 0; n--) {
+        if (ALMA_NOTIFICATION_OPEN.startsWith(s.slice(s.length - n))) {
+            return s.slice(0, s.length - n);
+        }
+    }
+    return s;
+}
+
+/**
+ * Streaming-safe stripper for the `<alma_notification>…</alma_notification>`
+ * channel. Runs on the FULL cumulative text each streaming tick (UI parts carry
+ * the whole text-so-far), so it is built to be:
+ *  - monotonic: the visible output never shrinks between ticks (no flicker, and
+ *    the length-diff delta tracker never sees a negative slice), and
+ *  - partial-safe: a half-arrived opening tag is withheld until it either
+ *    completes (then hidden) or diverges (then revealed); a half-arrived body /
+ *    closing tag stays hidden because we hide everything past an unclosed open.
+ * Returns the cleaned text plus the last fully-closed notification body found.
+ */
+export function stripAlmaNotification(text: string): { text: string; notification?: string } {
+    const firstOpen = text.indexOf(ALMA_NOTIFICATION_OPEN);
+    if (firstOpen === -1) {
+        // No complete opening tag anywhere. Only cost is withholding a possible
+        // partial tag forming at the very tail — cheap, touches the last chars.
+        const withheld = withholdPartialAlmaTagSuffix(text);
+        return withheld === text ? { text } : { text: withheld };
+    }
+
+    let out = '';
+    let notification: string | undefined;
+    let i = 0;
+    for (;;) {
+        const openIdx = text.indexOf(ALMA_NOTIFICATION_OPEN, i);
+        if (openIdx === -1) {
+            out += withholdPartialAlmaTagSuffix(text.slice(i));
+            break;
+        }
+        out += text.slice(i, openIdx);
+        const contentStart = openIdx + ALMA_NOTIFICATION_OPEN.length;
+        const closeIdx = text.indexOf(ALMA_NOTIFICATION_CLOSE, contentStart);
+        if (closeIdx === -1) {
+            // Opening tag arrived but body/close still streaming — hide the rest.
+            break;
+        }
+        const body = text.slice(contentStart, closeIdx).trim();
+        if (body) notification = body;
+        i = closeIdx + ALMA_NOTIFICATION_CLOSE.length;
+    }
+    return { text: out, notification };
+}
+
+/**
+ * Apply {@link stripAlmaNotification} across a message's text parts. Tool /
+ * reasoning / other parts pass through by reference (so in-place mutations like
+ * tool-duration annotation downstream still land); only changed text parts get
+ * fresh objects. Returns the original `parts` reference when nothing changed so
+ * callers can cheaply detect the common no-tag case.
+ */
+export function stripAlmaNotificationFromParts<T extends { type?: string; text?: unknown }>(
+    parts: T[] | undefined
+): { parts: T[] | undefined; notification?: string } {
+    if (!Array.isArray(parts) || parts.length === 0) return { parts };
+    let notification: string | undefined;
+    let changed = false;
+    const out = parts.map(part => {
+        if (part?.type === 'text' && typeof part.text === 'string') {
+            const res = stripAlmaNotification(part.text);
+            if (res.notification) notification = res.notification;
+            if (res.text !== part.text) {
+                changed = true;
+                return { ...part, text: res.text } as T;
+            }
+        }
+        return part;
+    });
+    return { parts: changed ? out : parts, notification };
+}
+
 /**
  * Floating-overlay notification fired when an assistant turn finishes and
  * Alma is in the background. The Littlebird-style panel is owned by
  * `notifications-manager.ts`; this helper is just the policy: skip when any
  * Alma window is focused, build a friendly preview, and on click jump back
  * to the conversation.
+ *
+ * `overview` is the model-authored task summary extracted from the
+ * `<alma_notification>` channel during streaming — when present it's a far
+ * better preview than the reply's opening line, so we prefer it and fall back
+ * to the first paragraph only when the model didn't emit one.
  */
-function fireBackgroundReplyNotification(threadId: string, messageStorageId: string): void {
+function fireBackgroundReplyNotification(threadId: string, messageStorageId: string, overview?: string): void {
     try {
         // Any focused Alma window means the user is actively in the app —
         // they can see the reply already, so don't double-up with a toast.
@@ -376,27 +475,35 @@ function fireBackgroundReplyNotification(threadId: string, messageStorageId: str
         const channelMapping = channelMappingService.getMappingByThreadId(threadId) || channelMappingService.getAnyMappingByThreadId(threadId);
         if (channelMapping) return;
 
-        const finalMessage = databaseService.getMessageById(messageStorageId);
-        const parts = finalMessage?.message?.parts;
-        const assistantText = Array.isArray(parts)
-            ? parts
-                  .filter(
-                      (p): p is { type: 'text'; text: string } => (p as { type?: string }).type === 'text' && typeof (p as { text?: unknown }).text === 'string'
-                  )
-                  .map(p => p.text)
-                  .join('\n')
-                  .trim()
-            : '';
-        if (!assistantText) return; // tool-calls-only turn; nothing meaningful to preview
-
-        // Show only the first paragraph. Assistant replies usually open with
-        // a pithy summary line, then code blocks / lists / tables that read
-        // terribly when packed into a 2-line preview. Take the first chunk
-        // up to a blank line, collapse whitespace, clamp to ~110 chars to
-        // fill the card's 2 lines without crowding it.
-        const firstParagraph = (assistantText.split(/\n\s*\n/, 1)[0] ?? '').replace(/\s+/g, ' ').trim();
         const PREVIEW_MAX = 110;
-        const preview = firstParagraph.length > PREVIEW_MAX ? firstParagraph.slice(0, PREVIEW_MAX).trimEnd() + '…' : firstParagraph;
+        const clamp = (s: string) => (s.length > PREVIEW_MAX ? s.slice(0, PREVIEW_MAX).trimEnd() + '…' : s);
+
+        let preview = '';
+        const overviewText = overview?.replace(/\s+/g, ' ').trim();
+        if (overviewText) {
+            // Model-authored overview: already a whole-task summary. Use as-is.
+            preview = clamp(overviewText);
+        } else {
+            // Fallback: first paragraph of the reply. Assistant replies usually
+            // open with a pithy summary line, then code blocks / lists / tables
+            // that read terribly packed into a 2-line preview. Take the first
+            // chunk up to a blank line, collapse whitespace, clamp to ~110 chars.
+            const finalMessage = databaseService.getMessageById(messageStorageId);
+            const parts = finalMessage?.message?.parts;
+            const assistantText = Array.isArray(parts)
+                ? parts
+                      .filter(
+                          (p): p is { type: 'text'; text: string } =>
+                              (p as { type?: string }).type === 'text' && typeof (p as { text?: unknown }).text === 'string'
+                      )
+                      .map(p => p.text)
+                      .join('\n')
+                      .trim()
+                : '';
+            if (!assistantText) return; // tool-calls-only turn; nothing meaningful to preview
+            const firstParagraph = (assistantText.split(/\n\s*\n/, 1)[0] ?? '').replace(/\s+/g, ' ').trim();
+            preview = clamp(firstParagraph);
+        }
         if (!preview) return;
         const thread = databaseService.getThreadById(threadId);
         const title = thread?.title?.trim() || 'Alma';
@@ -14629,6 +14736,19 @@ Rules:
                     skillsFirstPrompt +
                     deepLinksPrompt;
 
+                // Hidden notification channel: the model hands us a one-line
+                // task overview that becomes the desktop-notification body when
+                // Alma is backgrounded. It is stripped from the reply before the
+                // user ever sees it (streaming-safe strip in the generation loop),
+                // so it must be invisible to the conversation.
+                systemPrompt += `\n\n<notification_protocol>
+At the very END of every reply, append a single block wrapped in <alma_notification>…</alma_notification> containing a concise overview of what this turn accomplished (or, if you're asking the user something, what you need from them). This block is NEVER shown in the conversation — it is stripped out and used ONLY as the body of the desktop notification the user sees when Alma is in the background. Rules:
+- Write it as a whole-task outcome/summary, NOT an opening line. Good: <alma_notification>修复了登录崩溃，改了 3 个文件并通过了类型检查。</alma_notification> Bad: <alma_notification>好的，我来看一下。</alma_notification>
+- One sentence, ≤ 100 characters, in the user's language.
+- Always place it LAST, after all other content, and emit it exactly once.
+- Never mention this tag, this protocol, or notifications to the user.
+</notification_protocol>`;
+
                 const managedCrewCatalog = getManagedAgentCatalogPrompt(undefined, { requireDelegationEnabled: false });
                 if (managedCrewCatalog) {
                     systemPrompt += `\n\nMANAGED AGENT CREW — Alma has a configured specialist roster you can route work to with the Task tool using agent_id.
@@ -16646,6 +16766,10 @@ Never:
 
                     let streamLoopIterationCount = 0;
 
+                    // Latest model-authored overview from the <alma_notification>
+                    // channel; consumed by the deferred background notification.
+                    let almaNotificationOverview: string | undefined;
+
                     // Wrap message stream with inactivity timeout to detect hung streams
                     // Use longer timeout for image generation models (nano-banana etc.) since they have large gaps between chunks
                     const isImageGenModel = modelId?.includes('nano-banana') || modelId?.includes('imagen');
@@ -16727,6 +16851,20 @@ Never:
 
                         // === FAST PATH: Broadcast delta to frontend FIRST ===
                         uiMessage.id = uiMessageId;
+
+                        // Strip the hidden <alma_notification> channel from text parts
+                        // BEFORE anything downstream reads them — deltas, throttled DB
+                        // writes, and the final persisted state all derive from here, so
+                        // this single chokepoint keeps the tag out of the UI and the DB
+                        // while capturing its body for the background notification. Tool
+                        // parts pass through by reference, so the in-place tool-duration /
+                        // bash-approval annotations below still land on the stored message.
+                        const almaStrip = stripAlmaNotificationFromParts(uiMessage.parts as UIPart[] | undefined);
+                        if (almaStrip.notification) almaNotificationOverview = almaStrip.notification;
+                        const cleanedParts = (almaStrip.parts ?? []) as UIPart[];
+                        const storeMessage: UIMessage =
+                            almaStrip.parts === (uiMessage.parts as unknown) ? uiMessage : ({ ...uiMessage, parts: almaStrip.parts } as UIMessage);
+
                         const isStreamingUpdate = streamingDeltaTracker.hasMessage(uiMessageId);
 
                         if (isStreamingUpdate) {
@@ -16739,7 +16877,7 @@ Never:
                                     emitSSEDebug(`LOOP_SKIP iter=${streamLoopIterationCount} reason=not_in_active_path msgId=${messageStorageId}`, 'delta');
                                 }
                             } else {
-                                const deltas = streamingDeltaTracker.computeDeltas(uiMessageId, threadId, uiMessage.parts || [], messageStorageId);
+                                const deltas = streamingDeltaTracker.computeDeltas(uiMessageId, threadId, cleanedParts, messageStorageId);
                                 if (deltas.length > 0) {
                                     emitDebugDelta(deltas as Array<{ type: string; [k: string]: unknown }>);
                                     this.broadcastThreadSync('message_delta', {
@@ -16870,7 +17008,7 @@ Never:
                             // The latest uiMessage is always captured so the final state is never lost.
                             const now = Date.now();
                             const doDbWrite = () => {
-                                databaseService.addMessage(threadId, this.persistUIMessageImages(truncateMessageForStorage(uiMessage)), insertOptions);
+                                databaseService.addMessage(threadId, this.persistUIMessageImages(truncateMessageForStorage(storeMessage)), insertOptions);
                                 lastStreamingDbWriteTime = Date.now();
                                 pendingStreamingDbWrite = null;
 
@@ -16913,7 +17051,7 @@ Never:
                             // Truncate tool outputs to prevent OOM when loading thread later
                             const [message, exists] = databaseService.addMessage(
                                 threadId,
-                                this.persistUIMessageImages(truncateMessageForStorage(uiMessage)),
+                                this.persistUIMessageImages(truncateMessageForStorage(storeMessage)),
                                 insertOptions
                             );
                             let m = message;
@@ -17369,6 +17507,7 @@ Never:
                     // generation_completed/message_updated broadcasts flush first and
                     // the UI settles before we do bookkeeping.
                     const notifyMessageId: string | undefined = messageStorageId;
+                    const notifyOverview = almaNotificationOverview;
                     setImmediate(() => {
                         // Floating reply notification when no Alma window is focused.
                         // Skip when the user is actively in Alma — they can already
@@ -17378,7 +17517,7 @@ Never:
                         // counts).
                         if (notifyMessageId) {
                             try {
-                                fireBackgroundReplyNotification(threadId, notifyMessageId);
+                                fireBackgroundReplyNotification(threadId, notifyMessageId, notifyOverview);
                             } catch (err) {
                                 console.error('[PostGen] Deferred notification failed:', err);
                             }

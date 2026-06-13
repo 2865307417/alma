@@ -231,7 +231,14 @@ export const Response = memo(
         // (LobeHub achieves smoothness purely via per-word CSS fade; we do BOTH
         // because Streamdown's useTransition can defer commits, leaving raw
         // chunks visible as pops when chunks contain many chars).
-        const rawContent = typeof props.children === 'string' ? props.children : '';
+        // Defense-in-depth: the <alma_notification> overview channel is already
+        // stripped server-side (both from streamed deltas and the persisted
+        // message), so this normally matches nothing. It's a cheap safety net
+        // against any leak — and a dangling unclosed tag mid-stream — so raw XML
+        // never reaches the user.
+        const rawContent = (typeof props.children === 'string' ? props.children : '')
+            .replace(/<alma_notification>[\s\S]*?<\/alma_notification>/g, '')
+            .replace(/<alma_notification>[\s\S]*$/, '');
         const { content: displayContent, debug: streamDebug, isAnimating } = useSmoothStreamContent(rawContent, isStreaming);
         const animatedFlag = isStreaming || isAnimating;
         const showStreamingEffects = useDelayedAnimated(animatedFlag);
