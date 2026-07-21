@@ -270,6 +270,15 @@ describe('dedupeMessagesForRender', () => {
         expect(result.map(message => message.id)).toEqual(['user1']);
     });
 
+    it('keeps user and assistant rows when a streaming assistant temporarily reports the user depth', () => {
+        const user = msg('user1', 'user', { metadata: { depth: 0, slotId: 'user1' } });
+        const streamingAssistant = msg('assistant1', 'assistant', { metadata: { depth: 0, slotId: 'assistant1' } });
+        const messages = [user, streamingAssistant];
+
+        expect(dedupeMessagesForRender(messages)).toBe(messages);
+        expect(dedupeMessagesForRender(messages).map(message => message.id)).toEqual(['user1', 'assistant1']);
+    });
+
     it('returns the original array when every active-path depth is unique', () => {
         const messages = [msg('user1', 'user', { metadata: { depth: 0 } }), msg('assistant1', 'assistant', { metadata: { depth: 1 } })];
 

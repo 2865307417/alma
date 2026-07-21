@@ -197,27 +197,30 @@ export function mergeMessageIntoThread(thread: ChatThreadWithMessages, newMessag
  *
  * Live state can briefly contain both an optimistic placeholder and its real
  * server row while concurrent WebSocket/cache updates settle. React Virtuoso
- * must never observe two rows for the same active-path depth: duplicate item
- * keys can leave a cached ghost row behind even after state is reconciled.
- * Exact duplicate ids are also collapsed. Prefer the real server row whenever
- * it competes with an optimistic placeholder.
+ * must never observe two rows for the same role at the same active-path depth:
+ * duplicate item keys can leave a cached ghost row behind even after state is
+ * reconciled. Role is part of that logical slot because an assistant's initial
+ * message_added event can temporarily carry its parent user's depth until later
+ * deltas/snapshots settle it. Exact duplicate ids are also collapsed. Prefer the
+ * real server row whenever it competes with an optimistic placeholder.
  */
 export function dedupeMessagesForRender(messages: ChatMessage[]): ChatMessage[] {
     const result: ChatMessage[] = [];
     const indexById = new Map<string, number>();
-    const indexByDepth = new Map<number, number>();
+    const indexByRoleAndDepth = new Map<string, number>();
     let changed = false;
 
     for (const message of messages) {
         const exactIndex = indexById.get(message.id);
         const depth = message.metadata?.depth;
-        const logicalIndex = exactIndex ?? (typeof depth === 'number' ? indexByDepth.get(depth) : undefined);
+        const roleDepthKey = typeof depth === 'number' ? `${message.message.role}:${depth}` : undefined;
+        const logicalIndex = exactIndex ?? (roleDepthKey ? indexByRoleAndDepth.get(roleDepthKey) : undefined);
 
         if (logicalIndex === undefined) {
             const index = result.length;
             result.push(message);
             indexById.set(message.id, index);
-            if (typeof depth === 'number') indexByDepth.set(depth, index);
+            if (roleDepthKey) indexByRoleAndDepth.set(roleDepthKey, index);
             continue;
         }
 
