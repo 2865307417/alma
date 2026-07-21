@@ -696,13 +696,12 @@ export const VirtualizedMessageList = memo(
                 ]
             );
 
-            // Stable per-item key. User messages key by depth so the optimistic and
-            // real message share a key (props update instead of remount → the CSS
-            // entry animation plays once).
+            // Stable per-item key. mergeMessageIntoThread preserves the optimistic
+            // slotId on the real server row, so the hand-off keeps React identity
+            // without making every user row at a given depth share a collision-prone
+            // synthetic key. A duplicate depth must never poison Virtuoso's cache.
             const computeItemKey = useCallback((_index: number, message: ChatMessage) => {
-                return message.message.role === 'user' && message.metadata?.depth != null
-                    ? `user-d${message.metadata.depth}`
-                    : message.metadata?.slotId || message.id;
+                return message.metadata?.slotId || message.id;
             }, []);
 
             // Stick to bottom when new content arrives AND the user was already at

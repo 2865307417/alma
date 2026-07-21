@@ -6,7 +6,7 @@ import { useAtom } from 'jotai';
 import { newChatThreadManager as chatThreadManager, ChatThreadWithMessages, ChatThread, ChatMessage } from '@/lib/newChatThreads';
 import { ConversationTimeline } from '@/components/ConversationTimeline';
 import { setVisibleMessageId, useVisibleMessageId } from '@/lib/visibleMessageStore';
-import { markPendingReplacement, clearPendingReplacement } from '@/lib/threadStateLedger';
+import { markPendingReplacement, clearPendingReplacement, dedupeMessagesForRender } from '@/lib/threadStateLedger';
 import { VirtualizedMessageList, VirtualizedMessageListHandle } from '@/components/VirtualizedMessageList';
 import { apiClient, chatApiClient } from '@/services';
 import { BroadcastMessage } from '@/services';
@@ -29,7 +29,7 @@ import { ImageGenerationPlaceholder } from '@/components/ImageGenerationPlacehol
 import { TodoListIndicator } from '@/components/TodoListIndicator';
 import { PlanWeaveIndicator } from '@/components/PlanWeaveIndicator';
 import type { PlanUpdateBroadcast } from '@/services/planApiClient';
-import { AlertTriangle, ArrowDown, Pencil, XIcon, Gauge, Clock, Trash2, ArrowUpIcon, GripVertical } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Pencil, XIcon, Gauge, Clock, Trash2, ArrowUpIcon, GripVertical, CornerDownRight, Loader2 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { QuoteDisplay } from '@/components/QuoteDisplay';
 import { fileQuoteAtom, formatQuoteForSubmission } from '@/atoms/quote';
@@ -209,6 +209,7 @@ export function Chat({
     const [editingQueuedId, setEditingQueuedId] = useState<string | null>(null);
     const [editingQueuedContent, setEditingQueuedContent] = useState('');
     const [dragQueuedId, setDragQueuedId] = useState<string | null>(null);
+    const [steeringQueuedId, setSteeringQueuedId] = useState<string | null>(null);
     // File quote for referencing code from file preview
     const [fileQuote, setFileQuote] = useAtom(fileQuoteAtom);
     // Memoize the index of the message being retried to avoid O(n^2) lookups in render
@@ -223,8 +224,11 @@ export function Chat({
         // Don't render messages from stale thread data during switch (prevents flicker)
         if (currentThread?.id !== threadId) return [];
         if (!currentThread?.messages) return [];
-        if (retryingMessageIndex === -1) return currentThread.messages;
-        return currentThread.messages.slice(0, retryingMessageIndex);
+        const messages = retryingMessageIndex === -1 ? currentThread.messages : currentThread.messages.slice(0, retryingMessageIndex);
+        // Never expose duplicate ids or two rows occupying the same active-path
+        // depth to Virtuoso. Its item cache can otherwise retain a ghost user
+        // card until the list remounts on refresh/thread switch.
+        return dedupeMessagesForRender(messages);
     }, [currentThread?.id, currentThread?.messages, retryingMessageIndex, threadId]);
 
     const [inputHeight, setInputHeight] = useState(0);
@@ -412,8 +416,16 @@ export function Chat({
     const pendingPromptContentRef = useRef<string | null>(null);
     // Same idea for attachments — used by the new-chat hero auto-submit handshake
     const pendingAttachmentsRef = useRef<AttachmentDraft[] | null>(null);
+    // Main.tsx owns the optimistic placeholder created during the animated
+    // new-chat hand-off. Carry its exact id across the route boundary so this
+    // page reuses it even when the current render still has a stale snapshot.
+    const pendingOptimisticMessageIdRef = useRef<string | null>(null);
     // Ref to store sendMessage function for stable callback reference
     const sendMessageRef = useRef<() => void>(() => {});
+    // React state clears the controlled input asynchronously. Keep a short,
+    // synchronous lock around the submit boundary so two submit events in the
+    // same interaction cannot both read and send the same stale input value.
+    const submitLockRef = useRef(false);
     // Same for stopGeneration — lets the memoized composer keep a stable onStop.
     const stopGenerationRef = useRef<() => void>(() => {});
 
@@ -1777,6 +1789,81 @@ export function Chat({
         setQueuedMessages(prev => prev.map(m => (m.id === id ? { ...m, content } : m)));
     }, []);
 
+    // Explicitly fold one queued item into the running generation. Normal
+    // composer submissions remain queued; steering only happens through this
+    // per-item action.
+    const steerQueuedMessage = useCallback(
+        async (message: QueuedMessage) => {
+            if (!localIsLoading || !currentThread || !selectedModel || steeringQueuedId) return;
+
+            const contentParts: Array<TextUIPart | FileUIPart> = [];
+            if (message.content.trim()) {
+                contentParts.push({ type: 'text', text: message.content.trim() });
+            }
+
+            for (const attachment of message.attachedFiles) {
+                const mediaType = attachment.mediaType || 'application/octet-stream';
+                const isImage = mediaType.startsWith('image/');
+                if (isImage && attachment.dataUrl) {
+                    contentParts.push({
+                        type: 'file',
+                        mediaType,
+                        url: attachment.dataUrl,
+                        filename: attachment.file.name,
+                    });
+                } else if (!isImage && attachment.filePath) {
+                    contentParts.push({ type: 'text', text: attachment.filePath });
+                } else if (attachment.dataUrl) {
+                    contentParts.push({
+                        type: 'file',
+                        mediaType: mediaType === 'application/json' || mediaType.startsWith('text/') ? 'text/plain' : mediaType,
+                        url: attachment.dataUrl,
+                        filename: attachment.file.name,
+                    });
+                }
+            }
+
+            if (contentParts.length === 0) return;
+
+            setSteeringQueuedId(message.id);
+            try {
+                const toolsForApi = selectedTools === AUTO_TOOL_SELECTION ? [AUTO_TOOL_SELECTION] : selectedTools;
+                const mcpServerIdsForApi = selectedTools === AUTO_TOOL_SELECTION ? allEnabledMCPServerIds : selectedMCPServers;
+                updateFollowBottom(true);
+                await chatThreadManager.steerGeneration(
+                    currentThread.id,
+                    selectedModel,
+                    { role: 'user', parts: contentParts },
+                    {
+                        tools: toolsForApi,
+                        reasoningEffort: selectedModelSupportsReasoning ? reasoningEffort : undefined,
+                        enabledMCPServerIds: mcpServerIdsForApi,
+                    }
+                );
+                removeQueuedMessage(message.id);
+            } catch (error) {
+                console.error('Failed to steer queued message:', error);
+                toast.error(t('chat.queuedMessages.steerFailed'));
+            } finally {
+                setSteeringQueuedId(null);
+            }
+        },
+        [
+            localIsLoading,
+            currentThread,
+            selectedModel,
+            steeringQueuedId,
+            selectedTools,
+            allEnabledMCPServerIds,
+            selectedMCPServers,
+            selectedModelSupportsReasoning,
+            reasoningEffort,
+            updateFollowBottom,
+            removeQueuedMessage,
+            t,
+        ]
+    );
+
     // Move the dragged queued message (by id) relative to the row it is hovering.
     // `placeAfter` decides whether it lands before or after the hovered row, based on
     // which half of that row the cursor is in. Working off ids inside the functional
@@ -1971,7 +2058,7 @@ export function Chat({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [localIsLoading]);
 
-    const sendMessage = async () => {
+    const sendMessageImpl = async () => {
         if (!currentThread) return;
         setGenerationError(null);
 
@@ -1982,6 +2069,8 @@ export function Chat({
         // calling sendMessageRef so we don't race React state.
         const effectiveAttachments = pendingAttachmentsRef.current ?? attachedFiles;
         pendingAttachmentsRef.current = null;
+        const pendingOptimisticMessageId = pendingOptimisticMessageIdRef.current;
+        pendingOptimisticMessageIdRef.current = null;
 
         // Format message content with quote if present
         let messageContent = fileQuote ? formatQuoteForSubmission(fileQuote, rawMessageContent.trim()) : rawMessageContent;
@@ -2046,10 +2135,38 @@ export function Chat({
 
         if ((!messageContent.trim() && effectiveAttachments.length === 0 && !fileQuote) || !selectedModel) return;
 
-        // Sending while the assistant is generating steers the running turn:
-        // the server persists the message immediately and folds it into the
-        // turn at the next step boundary (it used to be queued client-side).
-        const isSteering = localIsLoading && !editingTargetId;
+        // Submitting while a response is running adds the message to the local
+        // queue. A queued item only steers the running turn when its explicit
+        // Steer action is clicked.
+        if (localIsLoading && !editingTargetId) {
+            const queuedMessage: QueuedMessage = {
+                id: `queued-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+                content: messageContent.trim(),
+                attachedFiles: effectiveAttachments.map(attachment => ({
+                    file: attachment.file,
+                    dataUrl: attachment.dataUrl,
+                    mediaType: attachment.mediaType,
+                    filePath: attachment.filePath,
+                })),
+                timestamp: new Date().toISOString(),
+            };
+            setQueuedMessages(prev => [...prev, queuedMessage]);
+            handleInputChange('');
+            setAttachedFiles([]);
+            setFileQuote(null);
+            if (Object.keys(appshotHiddenContexts).length > 0) {
+                setAppshotHiddenContexts({});
+            }
+            if (Object.keys(elementPickHiddenContexts).length > 0) {
+                setElementPickHiddenContexts({});
+            }
+            if (threadId) {
+                saveThreadState(threadId, { attachedFiles: [] });
+            }
+            textAreaRef.current?.resetHeight?.();
+            setTimeout(() => textAreaRef.current?.focus(), 0);
+            return;
+        }
 
         // Create content parts for text and images
         const contentParts: Array<TextUIPart | FileUIPart> = [];
@@ -2154,7 +2271,7 @@ export function Chat({
         const preexistingOptimistic = !wasEditing
             ? currentThread.messages.find(m => m.id.startsWith('optimistic-') && m.message.role === 'user' && m.metadata?.depth === 0)
             : undefined;
-        const optimisticMessageId = editingTargetIdSnapshot ?? preexistingOptimistic?.id ?? `optimistic-${Date.now()}`;
+        const optimisticMessageId = editingTargetIdSnapshot ?? pendingOptimisticMessageId ?? preexistingOptimistic?.id ?? `optimistic-${Date.now()}`;
         const optimisticTimestamp = new Date().toISOString();
         const activeThreadId = currentThread.id;
         let rollbackMessage: ChatMessage | undefined;
@@ -2183,8 +2300,11 @@ export function Chat({
 
                 if (!wasEditing) {
                     // Skip duplicate add when Main.tsx (new-chat handshake) has
-                    // already injected an optimistic user message at depth 0.
-                    if (preexistingOptimistic && thread.messages.some(m => m.id === preexistingOptimistic.id)) {
+                    // already injected the exact optimistic user message. Check
+                    // the updater's live thread rather than only the render-time
+                    // closure: cache pre-warm and route effects can update it in
+                    // between, which previously left two identical bubbles.
+                    if (thread.messages.some(m => m.id === optimisticMessageId)) {
                         return thread;
                     }
                     const lastMetadata = thread.messages.length > 0 ? (thread.messages[thread.messages.length - 1].metadata ?? {}) : {};
@@ -2253,28 +2373,15 @@ export function Chat({
                 textAreaRef.current?.resetHeight?.();
             }
 
-            if (isSteering) {
-                // Steer the in-flight generation. The server saves + broadcasts the
-                // message (replacing the optimistic bubble) and the running turn picks
-                // it up at the next step boundary; if the turn just ended, the server
-                // falls back to a normal turn.
-                await chatThreadManager.steerGeneration(currentThread.id, selectedModel, userMessage, {
-                    tools: toolsForApi,
-                    reasoningEffort: selectedModelSupportsReasoning ? reasoningEffort : undefined,
-                    enabledMCPServerIds: mcpServerIdsForApi,
-                    ...(skillsSnapshot ? { userMessageMetadata: { slashSelectedSkills: skillsSnapshot } } : {}),
-                });
-            } else {
-                // Send user message and trigger response generation in a single WebSocket request
-                // Backend will save the message and broadcast message_added event
-                await chatThreadManager.generateResponse(currentThread.id, selectedModel, userMessage, {
-                    replaceMessageId: editingTargetIdSnapshot ?? undefined,
-                    tools: toolsForApi,
-                    reasoningEffort: selectedModelSupportsReasoning ? reasoningEffort : undefined,
-                    enabledMCPServerIds: mcpServerIdsForApi,
-                    ...(skillsSnapshot ? { userMessageMetadata: { slashSelectedSkills: skillsSnapshot } } : {}),
-                });
-            }
+            // Send user message and trigger response generation in a single WebSocket request
+            // Backend will save the message and broadcast message_added event
+            await chatThreadManager.generateResponse(currentThread.id, selectedModel, userMessage, {
+                replaceMessageId: editingTargetIdSnapshot ?? undefined,
+                tools: toolsForApi,
+                reasoningEffort: selectedModelSupportsReasoning ? reasoningEffort : undefined,
+                enabledMCPServerIds: mcpServerIdsForApi,
+                ...(skillsSnapshot ? { userMessageMetadata: { slashSelectedSkills: skillsSnapshot } } : {}),
+            });
 
             shouldRollbackOptimistic = false;
 
@@ -2291,11 +2398,7 @@ export function Chat({
             if (shouldRollbackOptimistic) {
                 rollbackOptimistic();
             }
-            // A failed steer must not flip the loading state — the original
-            // generation is still streaming server-side.
-            if (!isSteering) {
-                handleIsLoadingChange(false);
-            }
+            handleIsLoadingChange(false);
         }
 
         // Ensure input is refocused after completion
@@ -2306,7 +2409,23 @@ export function Chat({
         }, 100);
     };
 
-    // Keep sendMessageRef up to date with the latest sendMessage function
+    const sendMessage = async () => {
+        if (submitLockRef.current) return;
+        submitLockRef.current = true;
+        try {
+            await sendMessageImpl();
+        } finally {
+            // Keep the guard across the browser's complete click/key event
+            // sequence. By the time it releases, the controlled input has
+            // committed its cleared value; the repeat-key path is filtered at
+            // the textarea as an additional hard stop.
+            window.setTimeout(() => {
+                submitLockRef.current = false;
+            }, 150);
+        }
+    };
+
+    // Keep sendMessageRef up to date with the latest guarded send function
     sendMessageRef.current = sendMessage;
 
     // --- Stable props for the memoized ChatComposer ---------------------------
@@ -2421,6 +2540,7 @@ export function Chat({
         delete window.__pendingNewChatSubmit;
         pendingPromptContentRef.current = pending.content ?? '';
         pendingAttachmentsRef.current = pending.attachments ?? [];
+        pendingOptimisticMessageIdRef.current = pending.optimisticMessageId;
         if (pending.reasoningEffort) {
             setReasoningEffort(pending.reasoningEffort);
         }
@@ -2779,7 +2899,7 @@ export function Chat({
                                             setDragQueuedId(null);
                                         }}
                                         className={cn(
-                                            'group flex items-start gap-2 px-3 py-2 transition-colors',
+                                            'group flex items-center gap-2 px-3 py-1 transition-colors',
                                             !isEditing && 'cursor-grab active:cursor-grabbing',
                                             index !== queuedMessages.length - 1 && 'border-b border-border/20',
                                             dragQueuedId === msg.id && 'rounded-md border border-dashed border-primary/40 bg-primary/5 opacity-50'
@@ -2789,7 +2909,7 @@ export function Chat({
                                         <span
                                             aria-hidden
                                             title={t('common.dragToReorder')}
-                                            className="mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground/50 opacity-0 transition-opacity group-hover:opacity-100"
+                                            className="shrink-0 rounded p-0.5 text-muted-foreground/50 opacity-0 transition-opacity group-hover:opacity-100"
                                         >
                                             <GripVertical className="h-3.5 w-3.5" />
                                         </span>
@@ -2827,6 +2947,21 @@ export function Chat({
                                                     (msg.attachedFiles.length > 0 ? `[${msg.attachedFiles.length} ${t('chat.queuedMessages.files')}]` : '')}
                                             </button>
                                         )}
+                                        <button
+                                            type="button"
+                                            draggable={false}
+                                            disabled={!localIsLoading || steeringQueuedId !== null || isEditing}
+                                            className="inline-flex h-7 shrink-0 items-center justify-center gap-1 self-center rounded-xl px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                                            onClick={() => void steerQueuedMessage(msg)}
+                                            title={t('chat.steerGeneration')}
+                                        >
+                                            {steeringQueuedId === msg.id ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                                <CornerDownRight className="h-3.5 w-3.5" />
+                                            )}
+                                            <span>{t('chat.steer')}</span>
+                                        </button>
                                         <button
                                             type="button"
                                             aria-label={t('common.delete')}

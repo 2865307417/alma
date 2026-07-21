@@ -29,6 +29,12 @@ class KeybindingManager {
     }
 
     private handleKeyDown = (event: KeyboardEvent) => {
+        // A focused control may already have handled this keystroke (the chat
+        // textarea handles its submit binding locally). Respect that decision
+        // so modifier-based bindings such as Cmd+Enter do not submit once from
+        // the textarea and a second time from this document-level listener.
+        if (event.defaultPrevented) return;
+
         const target = event.target as HTMLElement;
         const keyString = this.eventToKeyString(event);
         const binding = this.listeners.get(keyString);

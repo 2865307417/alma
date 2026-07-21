@@ -26,6 +26,7 @@ interface PendingNewChatSubmit {
     content: string;
     attachments?: AttachmentDraft[];
     reasoningEffort?: ReasoningEffort;
+    optimisticMessageId: string;
 }
 
 declare global {
@@ -87,6 +88,9 @@ export function Main() {
     const [input, setInput] = useState('');
     const [attachedFiles, setAttachedFiles] = useState<AttachmentDraft[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // setIsSubmitting is asynchronous, so it cannot by itself stop two submit
+    // events from the same interaction. This ref closes that same-tick gap.
+    const submitLockRef = useRef(false);
     const textAreaRef = useRef<PromptInputTextareaRef>(null);
 
     // Enabled-skill lookup for the submit-time skills snapshot and the
@@ -382,7 +386,8 @@ export function Main() {
         async (text: string, options?: { attachments?: AttachmentDraft[] }) => {
             const trimmed = text.trim();
             const attachments = options?.attachments ?? attachedFiles;
-            if ((!trimmed && attachments.length === 0) || isSubmitting) return;
+            if ((!trimmed && attachments.length === 0) || isSubmitting || submitLockRef.current) return;
+            submitLockRef.current = true;
             // Snapshot slash-selected skills from the content so the optimistic
             // message renders the same inline badges Chat.tsx will produce —
             // no raw "<skill>" text flashing across the preview→real handoff.
@@ -456,11 +461,17 @@ export function Main() {
                     selectedMCPServers,
                     selectedTools,
                 };
+                // The same id is handed to Chat.tsx so the route hand-off has one
+                // authoritative optimistic placeholder. Looking it up later from
+                // React state is racy: the SWR cache can already contain this row
+                // while Chat's render closure still sees the pre-warm snapshot.
+                const optimisticId = `optimistic-${Date.now()}`;
                 window.__pendingNewChatSubmit = {
                     threadId: finalThread.id,
                     content: trimmed,
                     attachments: attachments.length > 0 ? attachments : undefined,
                     reasoningEffort,
+                    optimisticMessageId: optimisticId,
                 };
 
                 await mutate(
@@ -527,7 +538,6 @@ export function Main() {
                         });
                     }
                 }
-                const optimisticId = `optimistic-${Date.now()}`;
                 const optimisticTimestamp = new Date().toISOString();
                 const optimisticMessage: ChatMessage = {
                     id: optimisticId,
@@ -574,6 +584,7 @@ export function Main() {
                 }, 100);
             } catch (error) {
                 console.error('Failed to create thread:', error);
+                submitLockRef.current = false;
                 delete window.__pendingNewChatSubmit;
                 delete window.__pendingThreadState;
                 setIsSubmitting(false);

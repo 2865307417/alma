@@ -134,7 +134,9 @@
         "queuedMessages": {
             "count": "{{count}} queued message",
             "count_plural": "{{count}} queued messages",
+            "addToQueue": "Add to message queue",
             "sendNow": "Send queued messages now",
+            "steerFailed": "Failed to steer queued message",
             "files": "file(s)",
             "clickToEdit": "Click to edit"
         },

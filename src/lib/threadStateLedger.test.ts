@@ -9,6 +9,7 @@ import {
     isFreshThreadEntrySnapshot,
     markLiveWrite,
     mergeMessageIntoThread,
+    dedupeMessagesForRender,
     reconcileSnapshot,
     restoreLostMessages,
 } from './threadStateLedger';
@@ -222,6 +223,19 @@ describe('mergeMessageIntoThread', () => {
         expect(merged.messages[0].metadata?.slotId).toBe('optimistic-1');
     });
 
+    it('collapses duplicate optimistic placeholders when the real message arrives', () => {
+        const base = thread([
+            msg('optimistic-main', 'user', { metadata: { depth: 0, slotId: 'optimistic-main' } }),
+            msg('optimistic-chat', 'user', { metadata: { depth: 0, slotId: 'optimistic-chat' } }),
+        ]);
+        const real = msg('user1', 'user', { metadata: { depth: 0 } });
+
+        const merged = mergeMessageIntoThread(base, real);
+
+        expect(merged.messages.map(m => m.id)).toEqual(['user1']);
+        expect(merged.messages[0].metadata?.slotId).toBe('optimistic-main');
+    });
+
     it('never replaces an unrelated stale optimistic user at a different depth', () => {
         // A stale route cache can contain an ancient optimistic user at depth 0.
         // A later real user at depth 2 must append; role-only fallback matching
@@ -236,5 +250,29 @@ describe('mergeMessageIntoThread', () => {
         const merged = mergeMessageIntoThread(stale, realUser2);
 
         expect(merged.messages.map(m => m.id)).toEqual(['optimistic-old', 'assistant1', 'user2']);
+    });
+});
+
+describe('dedupeMessagesForRender', () => {
+    it('collapses the same message id before it reaches the virtualized list', () => {
+        const duplicate = msg('user1', 'user', { metadata: { depth: 0 } });
+        const result = dedupeMessagesForRender([duplicate, { ...duplicate }]);
+
+        expect(result.map(message => message.id)).toEqual(['user1']);
+    });
+
+    it('prefers the real row over an optimistic row at the same active-path depth', () => {
+        const optimistic = msg('optimistic-1', 'user', { metadata: { depth: 0, slotId: 'optimistic-1' } });
+        const real = msg('user1', 'user', { metadata: { depth: 0, slotId: 'user1' } });
+
+        const result = dedupeMessagesForRender([optimistic, real]);
+
+        expect(result.map(message => message.id)).toEqual(['user1']);
+    });
+
+    it('returns the original array when every active-path depth is unique', () => {
+        const messages = [msg('user1', 'user', { metadata: { depth: 0 } }), msg('assistant1', 'assistant', { metadata: { depth: 1 } })];
+
+        expect(dedupeMessagesForRender(messages)).toBe(messages);
     });
 });

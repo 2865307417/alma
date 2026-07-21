@@ -134,7 +134,9 @@
         "queuedMessages": {
             "count": "{{count}} 条待发送消息",
             "count_plural": "{{count}} 条待发送消息",
+            "addToQueue": "加入消息队列",
             "sendNow": "立即发送待发送消息",
+            "steerFailed": "插话失败，消息仍保留在队列中",
             "files": "个文件",
             "clickToEdit": "点击编辑"
         },

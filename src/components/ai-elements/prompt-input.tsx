@@ -746,6 +746,10 @@ const PromptInputTextareaInner = forwardRef<PromptInputTextareaRef, PromptInputT
             // Check if this key matches the submit key binding
             if (keyString === submitKey) {
                 e.preventDefault();
+                // Holding the submit key emits repeated keydown events. The
+                // first one submits; repeats must not enqueue/send the same
+                // controlled input value again before React clears it.
+                if (e.repeat) return;
                 const form = e.currentTarget.form;
                 if (form) {
                     form.requestSubmit();

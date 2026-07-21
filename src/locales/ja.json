@@ -134,7 +134,9 @@
         "queuedMessages": {
             "count": "{{count}} 件の待機中メッセージ",
             "count_plural": "{{count}} 件の待機中メッセージ",
+            "addToQueue": "メッセージキューに追加",
             "sendNow": "待機中のメッセージを今すぐ送信",
+            "steerFailed": "待機中メッセージの介入に失敗しました",
             "files": "ファイル",
             "clickToEdit": "クリックして編集"
         },

@@ -145,16 +145,27 @@ export function mergeMessageIntoThread(thread: ChatThreadWithMessages, newMessag
     }
 
     const newDepth = newMessage.metadata?.depth;
-    const optimisticIndex = thread.messages.findIndex(message => message.id.startsWith('optimistic-') && message.metadata?.depth === newDepth);
+    const optimisticIndexes = thread.messages.reduce<number[]>((indexes, message, index) => {
+        if (message.id.startsWith('optimistic-') && message.metadata?.depth === newDepth && message.message.role === newMessage.message.role) {
+            indexes.push(index);
+        }
+        return indexes;
+    }, []);
 
     let messageWithSlotId = newMessage;
-    if (optimisticIndex !== -1) {
+    if (optimisticIndexes.length > 0) {
+        const optimisticIndex = optimisticIndexes[0];
         const optimisticSlotId = thread.messages[optimisticIndex].metadata?.slotId;
         if (optimisticSlotId && optimisticSlotId !== newMessage.metadata?.slotId) {
             messageWithSlotId = { ...newMessage, metadata: { ...newMessage.metadata, slotId: optimisticSlotId } };
         }
-        const updatedMessages = [...thread.messages];
-        updatedMessages[optimisticIndex] = messageWithSlotId;
+        // A new-chat route race used to create two placeholders for one submit.
+        // Replace the first and remove every duplicate occupying the same
+        // depth/role slot so one server message can never leave a ghost bubble.
+        const duplicateIndexes = new Set(optimisticIndexes.slice(1));
+        const updatedMessages = thread.messages
+            .map((message, index) => (index === optimisticIndex ? messageWithSlotId : message))
+            .filter((_, index) => !duplicateIndexes.has(index));
         return { ...thread, messages: updatedMessages };
     }
 
@@ -179,6 +190,55 @@ export function mergeMessageIntoThread(thread: ChatThreadWithMessages, newMessag
     }
 
     return { ...thread, messages: [...thread.messages, messageWithSlotId] };
+}
+
+/**
+ * Last line of defence before messages enter a virtualized renderer.
+ *
+ * Live state can briefly contain both an optimistic placeholder and its real
+ * server row while concurrent WebSocket/cache updates settle. React Virtuoso
+ * must never observe two rows for the same active-path depth: duplicate item
+ * keys can leave a cached ghost row behind even after state is reconciled.
+ * Exact duplicate ids are also collapsed. Prefer the real server row whenever
+ * it competes with an optimistic placeholder.
+ */
+export function dedupeMessagesForRender(messages: ChatMessage[]): ChatMessage[] {
+    const result: ChatMessage[] = [];
+    const indexById = new Map<string, number>();
+    const indexByDepth = new Map<number, number>();
+    let changed = false;
+
+    for (const message of messages) {
+        const exactIndex = indexById.get(message.id);
+        const depth = message.metadata?.depth;
+        const logicalIndex = exactIndex ?? (typeof depth === 'number' ? indexByDepth.get(depth) : undefined);
+
+        if (logicalIndex === undefined) {
+            const index = result.length;
+            result.push(message);
+            indexById.set(message.id, index);
+            if (typeof depth === 'number') indexByDepth.set(depth, index);
+            continue;
+        }
+
+        changed = true;
+        const existing = result[logicalIndex];
+        const existingIsOptimistic = existing.id.startsWith('optimistic-');
+        const incomingIsOptimistic = message.id.startsWith('optimistic-');
+        // A real server row always wins. For two copies of the same kind, the
+        // later one is the freshest event payload.
+        if (existingIsOptimistic && !incomingIsOptimistic) {
+            indexById.delete(existing.id);
+            result[logicalIndex] = message;
+            indexById.set(message.id, logicalIndex);
+        } else if (existingIsOptimistic === incomingIsOptimistic) {
+            indexById.delete(existing.id);
+            result[logicalIndex] = message;
+            indexById.set(message.id, logicalIndex);
+        }
+    }
+
+    return changed ? result : messages;
 }
 
 export interface ReconcileResult {
