@@ -97,8 +97,9 @@ func ux58Time(c *ui.Context, p *theme.Palette, t time.Time) {
 }
 
 // ux58Footer is the line under a finished turn's last reply.
-// reply, when set, is Reply among the hover actions (hdc_cite.go).
-func (a *App) ux58Footer(c *ui.Context, p *theme.Palette, id string, e ux58End, hovered bool, reply func()) {
+// reply, when set, is Reply among the hover actions (hdc_cite.go);
+// changes, the turn's "+N −M" after Worked for (hdc_changed.go).
+func (a *App) ux58Footer(c *ui.Context, p *theme.Palette, id string, e ux58End, hovered bool, reply, changes func()) {
 	// The lasting part, Worked for, comes first: Copy and the time fade in
 	// after it on hover, so nothing sits behind an empty gap or moves.
 	ui.Row(c.Key("ux58-foot")).Height(iconBtn).Gap(3.25).AlignItems(ui.Center).Margin(-6.5, 0, 0, 0).Children(func() {
@@ -109,8 +110,11 @@ func (a *App) ux58Footer(c *ui.Context, p *theme.Palette, id string, e ux58End, 
 					FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground)
 			})
 		}
+		if changes != nil {
+			changes()
+		}
 		acts := ui.Row(c.Key("acts")).Gap(3.25).AlignItems(ui.Center)
-		if e.worked >= 10*time.Second {
+		if e.worked >= 10*time.Second || len(e.files) > 0 {
 			acts.MarginStart(6.5)
 		}
 		toolbarFade(acts, hovered || a.ux21Copied(c, "ux58:"+id))

@@ -272,12 +272,13 @@ func (a *App) hdcChatView(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 					a.hdcItemView(c.Key("item"), p, ps, &g[0], showScreen)
 				}
 				if e, ok := ends[id]; ok {
-					a.hdcChangedCard(c, p, ps, id, e.files) // hdc_changed.go
 					var reply func()
 					if it := &g[0]; it.Kind == herdr.KindAssistant {
 						reply = func() { a.hdcCiteReply(s, ps, it) } // hdc_cite.go
 					}
-					a.ux58Footer(c, p, id, e, hov, reply) // ux58_hdc_turn_footer.go
+					// ux58_hdc_turn_footer.go, its "+N −M" and the files it shows from hdc_changed.go
+					a.ux58Footer(c, p, id, e, hov, reply, func() { a.hdcChangedStat(c, p, ps, id, e.files) })
+					a.hdcChangedCard(c, p, ps, id, e.files)
 				}
 				if anchored != nil {
 					for _, it := range g {

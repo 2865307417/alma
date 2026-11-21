@@ -57,15 +57,33 @@ func TestE2EHdcChangedFiles(t *testing.T) {
 			tt := e.tt
 			e.cur = "p2"
 			tt.Frame()
-			e.until(t, "changed files card", func() bool { return tt.HasText("Changed files") && tt.HasText("threadStateLedger.ts") })
+			// The footer says how much the turn changed; the files wait for a click.
+			e.until(t, "footer stat", func() bool { return tt.HasText("Worked for 1m 00s") && tt.HasText("+44") })
+			if tt.HasText("threadStateLedger.ts") {
+				t.Errorf("the files show before the stat is clicked")
+			}
+			tt.Move(640, 5)
+			e.idle(300 * time.Millisecond)
+			shot(t, tt, "hdc-changed-0-footer-"+scheme)
+			r := e.find(t, "+44")
+			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			e.until(t, "changed files", func() bool { return tt.HasText("threadStateLedger.ts") })
 			for _, s := range []string{"+42", "+2", "−1", "src/pages"} {
 				if !tt.HasText(s) {
 					t.Errorf("no %q in the card", s)
 				}
 			}
+			// Three files: their diffs show at once.
+			for _, s := range []string{"B", "y"} {
+				if _, ok := tt.Find(s); !ok {
+					t.Errorf("no diff line %q: %s", s, strings.Join(tt.Texts(), " | "))
+				}
+			}
+			tt.Move(640, 5)
+			e.idle(300 * time.Millisecond)
 			shot(t, tt, "hdc-changed-"+scheme)
 			// The totals break down by kind: Chat.test.tsx is tests, the rest code.
-			r := e.find(t, "+44")
+			r = e.find(t, "+44")
 			tt.Move(r.X+r.W/2, r.Y+r.H/2)
 			e.idle(300 * time.Millisecond)
 			for _, s := range []string{"Code", "Tests", "Total", "+42", "−0"} {
@@ -76,18 +94,25 @@ func TestE2EHdcChangedFiles(t *testing.T) {
 			shot(t, tt, "hdc-changed-kinds-"+scheme)
 			tt.Move(2, 2)
 			e.idle(300 * time.Millisecond)
+			// A file's name folds its diff; its button opens it in the editor.
 			r = e.find(t, "Chat.tsx")
+			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			e.idle(300 * time.Millisecond)
+			if _, ok := tt.Find("B"); ok {
+				t.Errorf("Chat.tsx's diff stayed open")
+			}
+			r = e.find(t, "Open in editor")
 			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 			e.idle(300 * time.Millisecond)
 			if len(opened) != 1 || opened[0] != (call{"/Users/me/alma/src/pages/Chat.tsx", 2}) {
 				t.Fatalf("opened %v; want Chat.tsx at line 2", opened)
 			}
-			// The header folds the card.
-			r = e.find(t, "Changed files")
+			// The stat hides the files again.
+			r = e.find(t, "+44")
 			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 			e.idle(300 * time.Millisecond)
 			if tt.HasText("threadStateLedger.ts") {
-				t.Fatal("the card stayed open")
+				t.Fatal("the files stayed shown")
 			}
 		})
 	}

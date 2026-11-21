@@ -262,6 +262,13 @@ func w6DiffAdvance() float32 {
 
 // w6Diff is EditToolDiff: key names its state (a tool call's view).
 func (a *App) w6Diff(c *ui.Context, p *theme.Palette, key, old, nw, path string, start int) {
+	a.w6DiffView(c, p, key, old, nw, path, start, false)
+}
+
+// w6DiffView is w6Diff; settled is a finished change in a list that
+// names the file already (hdc_changed.go): no path bar (the path still
+// picks the language), and it starts at its top, not following its end.
+func (a *App) w6DiffView(c *ui.Context, p *theme.Palette, key, old, nw, path string, start int, settled bool) {
 	st := w6Diffs[key]
 	if st == nil {
 		if len(w6Diffs) > 512 {
@@ -291,7 +298,7 @@ func (a *App) w6Diff(c *ui.Context, p *theme.Palette, key, old, nw, path string,
 	if st.scroll.Y != st.seenY {
 		st.scrolled = st.scroll.MaxY-st.scroll.Y >= 20
 	}
-	if n != st.seenN && n > 0 && !st.scrolled {
+	if n != st.seenN && n > 0 && !st.scrolled && !settled {
 		st.scroll.Y = math.MaxFloat32
 	}
 	st.seenN = n
@@ -327,7 +334,7 @@ func (a *App) w6Diff(c *ui.Context, p *theme.Palette, key, old, nw, path string,
 	}
 
 	ui.Column(c.Key("w6-diff-"+key)).Radius(radiusMd).Border(1, p.Border.Alpha(.6)).Background(p.Muted.Alpha(.4)).Clip().Children(func() {
-		if path != "" {
+		if path != "" && !settled {
 			ui.Text(c, path).Font(theme.FontMono).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).
 				MaxLines(1).Ellipsis("…").Padding(4.875, 9.75).Background(p.Muted.Alpha(.6)).
 				BorderWidth(0, 0, 1, 0).BorderColor(p.Border.Alpha(.6))

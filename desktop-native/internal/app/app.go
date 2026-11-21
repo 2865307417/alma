@@ -99,8 +99,9 @@ type App struct {
 	stash stashState            // the prompt stash (composer_stash.go)
 	swipe swipeState            // two-finger back/forward swipes (ux11_swipe.go)
 	find  findState             // find in thread (ux12_find.go)
-	// hdc_changed.go: a turn's Changed files card folded / showing all.
-	hdcChangedShut, hdcChangedAll map[string]bool
+	// hdc_changed.go: a turn's changed files shown / showing all, a file's
+	// diff turned from how it starts.
+	hdcChangedShown, hdcChangedAll, hdcChangedFlip map[string]bool
 
 	gd1 gd1State // the launch target and client-only mode (gd1_launch.go)
 
