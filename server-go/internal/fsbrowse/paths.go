@@ -81,8 +81,19 @@ func joinName(dir, name string) (string, bool) {
 
 var driveRoot = regexp.MustCompile(`^[A-Za-z]:\\$`)
 
+// wslRoot is a WSL distro's top, \\wsl.localhost\Ubuntu\ (or \\wsl$\…).
+var wslRoot = regexp.MustCompile(`(?i)^\\\\wsl(?:\.localhost|\$)\\([^\\]+)\\?$`)
+
+// wslName is how This PC names a distro's top: Ubuntu (WSL).
+func wslName(root string) string {
+	if m := wslRoot.FindStringSubmatch(root); m != nil {
+		return m[1] + " (WSL)"
+	}
+	return root
+}
+
 // parentOf is browse's parent: path.dirname, or at a root null, or This PC
-// above a Windows drive root.
+// above a Windows drive root or a WSL distro's.
 func parentOf(dir string) any {
 	if !isWin {
 		if p := filepath.Dir(dir); p != dir {
@@ -93,7 +104,7 @@ func parentOf(dir string) any {
 	if p := nodepath.Win32Dirname(dir); p != dir {
 		return p
 	}
-	if driveRoot.MatchString(dir) {
+	if driveRoot.MatchString(dir) || wslRoot.MatchString(dir) {
 		return thisPC
 	}
 	return nil

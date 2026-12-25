@@ -83,8 +83,9 @@ func TestG311WinDirs(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows only")
 	}
-	probe := drivesProbe
-	t.Cleanup(func() { drivesProbe = probe; drivesSeen.drives = nil })
+	probe, wsl := drivesProbe, wslDrives
+	t.Cleanup(func() { drivesProbe, wslDrives = probe, wsl; drivesSeen.drives = nil })
+	wslDrives = func() []string { return []string{`\\wsl.localhost\Ubuntu\`} }
 	drivesSeen.drives = nil
 	drivesProbe = func(root string) bool { return root == `C:\` || root == `E:\` }
 
@@ -138,7 +139,7 @@ func TestG311WinDirs(t *testing.T) {
 		wantDirs = []string{"A", "a9", "a10", "AppData", "b", "link", "proj"}
 	}
 	if code != 200 || o.Val("path") != home || o.Val("home") != home || o.Val("parent") != filepath.Dir(home) ||
-		!reflect.DeepEqual(names(o, "dirs"), wantDirs) || !reflect.DeepEqual(names(o, "drives"), []string{`C:\`, `E:\`}) {
+		!reflect.DeepEqual(names(o, "dirs"), wantDirs) || !reflect.DeepEqual(names(o, "drives"), []string{`C:\`, `E:\`, `\\wsl.localhost\Ubuntu\`}) {
 		t.Fatalf("home: %d %s", code, jsonx.MarshalString(o))
 	}
 	_, o = call("GET", "/api/herdr/dirs?hidden=true", nil)

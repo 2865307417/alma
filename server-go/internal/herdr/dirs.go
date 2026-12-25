@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -36,6 +37,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/nodepath"
+	"github.com/yetone/alma/server-go/internal/workspaces"
 )
 
 const dirsWin = runtime.GOOS == "windows"
@@ -93,7 +95,7 @@ func (e *dirsErr) write(w http.ResponseWriter, r *http.Request) {
 type folderListing struct {
 	path, parent, home string
 	dirs               []string
-	drives             []string // Windows only, as C:\
+	drives             []string // Windows only, as C:\, then WSL's distros, as \\wsl.localhost\Ubuntu\
 }
 
 func (l *folderListing) object() *jsonx.Object {
@@ -276,10 +278,13 @@ func listFolders(dir string, hidden bool, home string) (*folderListing, *dirsErr
 		l.parent = up
 	}
 	if dirsWin {
-		l.drives = windowsDrives()
+		l.drives = append(slices.Clone(windowsDrives()), wslDrives()...)
 	}
 	return l, nil
 }
+
+// wslDrives is the WSL distros a listing names after the drives (Discord: Ray).
+var wslDrives = func() []string { return workspaces.WslRoots(2 * time.Second) }
 
 // drivesProbe is windowsDrives' stat of a drive's top; drivesWait how
 // long one may take before the drive is left out (a network drive that

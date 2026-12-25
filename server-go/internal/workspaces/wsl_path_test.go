@@ -133,3 +133,15 @@ func TestWslHostFolder(t *testing.T) {
 		}
 	}
 }
+
+// The distros a folder picker lists beside the drives, without Docker
+// Desktop's own (Discord: Ray).
+func TestWslRoots(t *testing.T) {
+	got := wslRoots([]string{"Ubuntu", "docker-desktop", "Debian", "docker-desktop-data"})
+	if want := []string{`\\wsl.localhost\Ubuntu\`, `\\wsl.localhost\Debian\`}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("%q, want %q", got, want)
+	}
+	if got := wslRoots(nil); got != nil {
+		t.Fatalf("no distros: %q", got)
+	}
+}

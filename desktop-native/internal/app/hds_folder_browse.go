@@ -204,6 +204,20 @@ func hdsDriveName(p string) string {
 	return strings.TrimRight(p, `\`)
 }
 
+// hdsDriveLabel is how a drive's name reads in the list and the path bar: a
+// WSL distro's top, \\wsl.localhost\Ubuntu, is Ubuntu (WSL); the rest as is.
+func hdsDriveLabel(name string) string {
+	low := strings.ToLower(name)
+	for _, host := range []string{`\\wsl.localhost\`, `\\wsl$\`} {
+		if strings.HasPrefix(low, host) {
+			if distro := strings.Trim(name[len(host):], `\`); distro != "" && !strings.Contains(distro, `\`) {
+				return distro + " (WSL)"
+			}
+		}
+	}
+	return name
+}
+
 func hdsDriveNames(drives []string) []string {
 	out := make([]string, 0, len(drives))
 	for _, d := range drives {
@@ -316,14 +330,12 @@ func hdsCrumbs(p, home string) []hdsCrumb {
 		rest = strings.TrimPrefix(p[len(home):], sep)
 		p = home
 	} else {
-		// The disk's top: "/" or "C:\".
+		// The disk's top: "/", "C:\", or a share's, "\\host\share\".
 		top := sep
 		if sep == `\` {
-			if i := strings.Index(p, `\`); i >= 0 {
-				top = p[:i+1]
-			}
+			top = hdsWinTop(p)
 		}
-		out = append(out, hdsCrumb{strings.TrimSuffix(top, `\`), top})
+		out = append(out, hdsCrumb{hdsDriveLabel(strings.TrimSuffix(top, `\`)), top})
 		rest = strings.TrimPrefix(p, top)
 		p = top
 	}
@@ -335,6 +347,22 @@ func hdsCrumbs(p, home string) []hdsCrumb {
 		out = append(out, hdsCrumb{name, p})
 	}
 	return out
+}
+
+// hdsWinTop is the top of the Windows disk or share p is on.
+func hdsWinTop(p string) string {
+	from, names := 0, 1
+	if strings.HasPrefix(p, `\\`) {
+		from, names = 2, 2
+	}
+	for i := from; i < len(p); i++ {
+		if p[i] == '\\' {
+			if names--; names == 0 {
+				return p[:i+1]
+			}
+		}
+	}
+	return p
 }
 
 // hdsBrowseCrumbs is the path bar's steps: on a Windows computer the
@@ -458,7 +486,11 @@ func (a *App) hdsBrowseBody(c *ui.Context, p *theme.Palette, st *herdr.Store, ch
 			for _, name := range shown {
 				name := name
 				on := b.sel == name
-				row := ui.ButtonBase(c.Key("dir:"+name)).FillWidth().Height(26).Gap(6.5).Radius(radiusMd).Padding(0, 6.5).AlignItems(ui.Center).Label(name)
+				label := name
+				if b.atDrives {
+					label = hdsDriveLabel(name)
+				}
+				row := ui.ButtonBase(c.Key("dir:"+name)).FillWidth().Height(26).Gap(6.5).Radius(radiusMd).Padding(0, 6.5).AlignItems(ui.Center).Label(label)
 				fg, icon := p.Foreground, p.MutedForeground
 				switch {
 				case on:
@@ -469,7 +501,7 @@ func (a *App) hdsBrowseBody(c *ui.Context, p *theme.Palette, st *herdr.Store, ch
 				}
 				row.Children(func() {
 					ui.Icon(c, apIFolder).Size(13, 13).Shrink(0).TextColor(icon)
-					ui.Text(c, name).Grow(1).Shrink(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).
+					ui.Text(c, label).Grow(1).Shrink(1).MinWidth(0).FontSize(textSm).LineHeight(lhSm).
 						TextColor(fg).TextAlign(ui.Start).MaxLines(1).Ellipsis("…")
 					ui.Icon(c, apIChevronRight).Size(11.375, 11.375).Shrink(0).TextColor(icon.Alpha(0.7))
 				})

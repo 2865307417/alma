@@ -88,7 +88,13 @@ func TestG306WinBrowse(t *testing.T) {
 	if strings.Join(d.Keys(), ",") != "path,parent,home,entries,truncated,drives" || d.Val("path") != thisPC || d.Val("parent") != nil || d.Val("drives") != true || names(d.Val("entries")) != "C:,D:" {
 		t.Fatalf("drives %v", d)
 	}
-	for in, want := range map[string]any{`C:\`: thisPC, `c:\x`: `c:\`, `\\srv\share\`: nil, `\\srv\share\a`: `\\srv\share\`} {
+	WslRoots = func() []string { return []string{`\\wsl.localhost\Ubuntu\`} }
+	t.Cleanup(func() { WslRoots = nil })
+	d = routetest.Obj(t, reg, "GET", "/api/fs/browse?path=This%20PC", "", 200)
+	if es, _ := d.Val("entries").([]any); names(d.Val("entries")) != "C:,D:,Ubuntu (WSL)" || es[2].(*jsonx.Object).Val("path") != `\\wsl.localhost\Ubuntu\` {
+		t.Fatalf("drives with WSL %v", d)
+	}
+	for in, want := range map[string]any{`\\wsl.localhost\Ubuntu\`: thisPC, `\\wsl$\Ubuntu\`: thisPC, `\\wsl.localhost\Ubuntu\home`: `\\wsl.localhost\Ubuntu\`, `C:\`: thisPC, `c:\x`: `c:\`, `\\srv\share\`: nil, `\\srv\share\a`: `\\srv\share\`} {
 		if got := parentOf(in); got != want {
 			t.Errorf("parent(%q) = %v, want %v", in, got, want)
 		}

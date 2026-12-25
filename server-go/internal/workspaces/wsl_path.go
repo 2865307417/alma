@@ -214,6 +214,37 @@ func wslHostFolder(posix string, distros []string, isDir func(string) bool) stri
 	return ""
 }
 
+// WslRoots is the top of each of this computer's WSL distros as Windows
+// names it (\\wsl.localhost\Ubuntu\), the default's first, for a folder
+// picker's list of drives; nil elsewhere, and while wsl.exe takes longer than
+// wait to say (the answer is kept for the next time). The distros are not
+// touched, so one that is stopped stays so until it is opened.
+func WslRoots(wait time.Duration) []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	ch := make(chan []string, 1)
+	go func() { ch <- listWslDistros() }()
+	select {
+	case names := <-ch:
+		return wslRoots(names)
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+// wslRoots is WslRoots of the given distros: Docker Desktop's own hold
+// nobody's folders.
+func wslRoots(distros []string) []string {
+	var out []string
+	for _, d := range distros {
+		if !strings.HasPrefix(strings.ToLower(d), "docker-desktop") {
+			out = append(out, `\\wsl.localhost\`+d+`\`)
+		}
+	}
+	return out
+}
+
 // isWslUNC reports whether p is a folder inside a WSL distro.
 func isWslUNC(p string) bool { return wslUNCRe.MatchString(p) }
 

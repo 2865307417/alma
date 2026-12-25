@@ -252,8 +252,12 @@ func resolve(home, p string) string {
 	return filepath.Join(home, p)
 }
 
-// browseDrives is the This PC listing: the drive roots, never a folder to
-// pick.
+// WslRoots is the tops of the WSL distros This PC lists after the drives
+// (workspaces.WslRoots, which imports this package).
+var WslRoots func() []string
+
+// browseDrives is the This PC listing: the drive roots and the WSL distros,
+// never a folder to pick.
 func browseDrives(w http.ResponseWriter, r *http.Request, home string) error {
 	entries := []any{}
 	for _, root := range listDrives() {
@@ -261,6 +265,14 @@ func browseDrives(w http.ResponseWriter, r *http.Request, home string) error {
 		e.Set("name", strings.TrimSuffix(root, `\`))
 		e.Set("path", root)
 		entries = append(entries, e)
+	}
+	if WslRoots != nil {
+		for _, root := range WslRoots() {
+			e := jsonx.NewObject()
+			e.Set("name", wslName(root))
+			e.Set("path", root)
+			entries = append(entries, e)
+		}
 	}
 	out := jsonx.NewObject()
 	out.Set("path", thisPC)

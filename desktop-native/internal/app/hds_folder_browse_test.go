@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -281,6 +282,78 @@ func TestHdsFolderBrowseWindows(t *testing.T) {
 	}
 }
 
+// A Windows computer's WSL distros stand after its drives and open like one
+// (Discord: Ray).
+func TestHdsFolderBrowseWSL(t *testing.T) {
+	const top = `\\wsl.localhost\Ubuntu\`
+	hdsListFoldersHook = func(dir string) (hdsFolderListing, error) {
+		l := hdsFolderListing{Path: dir, Home: `C:\Users\me`, Drives: []string{`C:\`, top}}
+		switch dir {
+		case "":
+			l.Path, l.Parent = `C:\Users\me`, `C:\Users`
+		case top:
+			l.Dirs = []string{"etc", "home"}
+		case top + "home":
+			l.Parent, l.Dirs = top, []string{"me"}
+		default:
+			t.Errorf("asked for %q", dir)
+		}
+		return l, nil
+	}
+	defer func() { hdsListFoldersHook = nil }()
+	var mu sync.Mutex
+	var queued []func()
+	a := &App{ctx: context.Background()}
+	a.post = func(fn func()) { mu.Lock(); queued = append(queued, fn); mu.Unlock() }
+	st := &herdr.Store{}
+	tt := ui.NewTester(func(c *ui.Context) { a.hdsBrowseBody(c, theme.Light(), st, func() {}) }, 480, 400)
+	b := &a.hds.browse
+	settle := func() {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			tt.Frame()
+			mu.Lock()
+			q := queued
+			queued = nil
+			mu.Unlock()
+			for _, fn := range q {
+				fn()
+			}
+			if !b.loading {
+				tt.Frame()
+				return
+			}
+		}
+		t.Fatal("listing never came")
+	}
+	a.hdsOpenBrowse(st)
+	settle()
+	if err := tt.Click("This PC"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !tt.HasText("Ubuntu (WSL)") || !tt.HasText("C:") {
+		t.Fatalf("This PC: %v", tt.Texts())
+	}
+	a.hdsOpenDir(st, b.dirs[1])
+	settle()
+	if b.path != top || !tt.HasText("Ubuntu (WSL)") || !tt.HasText("home") {
+		t.Fatalf("the distro's top: %q %v", b.path, tt.Texts())
+	}
+	a.hdsOpenDir(st, "home")
+	settle()
+	if b.path != top+"home" || b.chosen() != top+"home" {
+		t.Fatalf("a folder in it: %q", b.path)
+	}
+	a.hdsBrowseUp(st)
+	settle()
+	a.hdsBrowseUp(st)
+	settle()
+	if !b.atDrives || b.sel != `\\wsl.localhost\Ubuntu` {
+		t.Fatalf("above the distro: drives %v sel %q", b.atDrives, b.sel)
+	}
+}
+
 func TestHdsTypedPath(t *testing.T) {
 	for in, want := range map[string]string{
 		"C:\\": `C:\`, "D:/foo": "D:/foo", " d: ": "d:", "~": "~", "~/src": "~/src", "/etc": "/etc",
@@ -315,6 +388,9 @@ func TestHdsCrumbs(t *testing.T) {
 		{"/", "/home/me", "/=/"},
 		{`C:\Users\me\src`, `C:\Users\me`, `~=C:\Users\me src=C:\Users\me\src`},
 		{`D:\w`, `C:\Users\me`, `D:=D:\ w=D:\w`},
+		{`\\wsl.localhost\Ubuntu\`, `C:\Users\me`, `Ubuntu (WSL)=\\wsl.localhost\Ubuntu\`},
+		{`\\wsl.localhost\Ubuntu\home\me`, `C:\Users\me`, `Ubuntu (WSL)=\\wsl.localhost\Ubuntu\ home=\\wsl.localhost\Ubuntu\home me=\\wsl.localhost\Ubuntu\home\me`},
+		{`\\nas\work\a`, `C:\Users\me`, `\\nas\work=\\nas\work\ a=\\nas\work\a`},
 	} {
 		if g := got(hdsCrumbs(c[0], c[1])); g != c[2] {
 			t.Errorf("hdsCrumbs(%q) = %s, want %s", c[0], g, c[2])
