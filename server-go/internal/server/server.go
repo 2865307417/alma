@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/archiver"
 	"github.com/yetone/alma/server-go/internal/compaction"
 	"github.com/yetone/alma/server-go/internal/computeruse"
+	"github.com/yetone/alma/server-go/internal/debugsrv"
 	"github.com/yetone/alma/server-go/internal/originguard"
 	"github.com/yetone/alma/server-go/internal/speechtext"
 	"github.com/yetone/alma/server-go/internal/tts"
@@ -646,6 +647,7 @@ func New(cfg Config) *Server {
 
 	r := s.Registry
 	r.Handle(http.MethodGet, "/api/health", health.Group, false, s.Health.Get)
+	debugsrv.Register(r, func(r *http.Request) bool { return mobilerelay.FromPhone(r, s.Secret) }) // PM-510
 	r.Handle(http.MethodGet, "/api/settings", settings.Group, false, s.Settings.Get)
 	r.Handle(http.MethodPut, "/api/settings", settings.Group, true, s.Settings.Put)
 	r.Handle(http.MethodPost, "/api/settings/reset", settings.Group, false, s.Settings.Reset)
