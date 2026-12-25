@@ -100,7 +100,7 @@ func (t *turn) personalPreGate(def nodebridge.TurnTool, input any, opts ai.ToolE
 // personalKeepsInNode: a held turn's (the agent's main thread, a
 // background run) Task runs in Node, where the tools a subagent runs are
 // held to the gate; Go's subagents are not. Its run_script runs in Go
-// (PM-501), which holds every call of the script to the gate (ptcGate), as
+// (PM-502), which holds every call of the script to the gate (ptcGate), as
 // long as Go holds the script's session: Node's own sessions do not come by
 // here.
 func (t *turn) personalKeepsInNode(def nodebridge.TurnTool, opts ai.ToolExecutionOptions) bool {
@@ -127,7 +127,7 @@ func (t *turn) personalKeepsInNode(def nodebridge.TurnTool, opts ai.ToolExecutio
 	return t.r.PersonalHeld(ctx, t.p.ThreadID, source)
 }
 
-// personalScriptInGo is PM-501's switch.
+// personalScriptInGo is PM-502's switch.
 func personalScriptInGo() bool { return os.Getenv("ALMA_NODE_PERSONAL_RUN_SCRIPT") != "1" }
 
 // ptcGate holds one call of a script to the personal agent's rules, as the

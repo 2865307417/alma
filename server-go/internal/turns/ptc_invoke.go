@@ -16,7 +16,7 @@ import (
 )
 
 // ptcInvokeKinds: the inner calls Go answers itself (G3c step 4b; the web and
-// the file edits since PM-501). A call Go cannot finish is forwarded to Node,
+// the file edits since PM-502). A call Go cannot finish is forwarded to Node,
 // so a read may run twice, which changes nothing; ptcWriteKinds are never
 // forwarded once they have run.
 var ptcInvokeKinds = map[string]bool{"Read": true, "Glob": true, "Grep": true, "WebFetch": true, "WebSearch": true, "Write": true, "Edit": true, "EditHashline": true}

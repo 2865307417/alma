@@ -39,7 +39,7 @@ func ptcTurn(t *testing.T, g *gateHook, tools ...nodebridge.TurnTool) (tr *turn,
 	}
 }
 
-// PM-501: every call of a personal agent's script is held to the agent's
+// PM-502: every call of a personal agent's script is held to the agent's
 // rules with the turn's own source, whoever runs it.
 func TestPtcGate(t *testing.T) {
 	g := &gateHook{block: "not allowed in the background"}

@@ -24565,7 +24565,7 @@ server whose token was about to run out woke Node at launch
   ok=false).
 - A held turn's Task still runs in Node, where the tools it runs are gated
   per call; Go's subagents are not gated. Its run_script runs in Go since
-  PM-501, which gates each call of the script with the turn's own source
+  PM-502, which gates each call of the script with the turn's own source
   (ptcGate) before Go or Node runs it; ALMA_NODE_PERSONAL_RUN_SCRIPT=1
   leaves it to Node again.
 - turns' NodeLess Task/run_script and subagent Bash tests fail on Windows

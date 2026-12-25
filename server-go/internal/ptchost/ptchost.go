@@ -71,7 +71,7 @@ type Context struct {
 	// the turn runs natively: the response body and the call's record (the
 	// toolCalls element). ok false forwards the call to Node.
 	Native func(ctx context.Context, body []byte) (answer, record []byte, ok bool)
-	// List (PM-501), set by the turn, is the body of the session's
+	// List (PM-502), set by the turn, is the body of the session's
 	// listTools(); ok false asks Node.
 	List func(ctx context.Context) (body []byte, ok bool)
 }

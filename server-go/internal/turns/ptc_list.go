@@ -1,6 +1,6 @@
 package turns
 
-// PM-501: a script's listTools() in Go. listPtcTools for a session is every
+// PM-502: a script's listTools() in Go. listPtcTools for a session is every
 // tool the thread may call now, less the ones a script never gets, with the
 // turn's own tools over them (a tool may be registered after the turn
 // started, or be the turn's own variant).

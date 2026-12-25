@@ -128,7 +128,7 @@ func TestNodeLessRunScriptFallsBack(t *testing.T) {
 	}
 }
 
-// PM-501: a background run's script stays in Go from the call to the
+// PM-502: a background run's script stays in Go from the call to the
 // sandbox, and what the script calls is held to the agent's rules.
 func TestHeldRunScriptStaysInGo(t *testing.T) {
 	if !localBridgeInGo() {

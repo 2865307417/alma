@@ -191,7 +191,7 @@ func TestG178HeldTaskStaysInNode(t *testing.T) {
 	if !tr.personalKeepsInNode(task, opts) || !tr.personalKeepsInNode(script, opts) || tr.personalKeepsInNode(read, opts) {
 		t.Fatal("held: Task stays in Node, and so does run_script when Go has no session for it; Read does not")
 	}
-	// PM-501: with the session Go's, so is the script.
+	// PM-502: with the session Go's, so is the script.
 	tr.r.PTC = ptchost.New(func() string { return "" }, "s", nil)
 	tr.p.NativeTools = &nodebridge.TurnNativeTools{RunScript: &nodebridge.TurnNativeRunScript{}}
 	tr.r.PersonalGate = (&gateHook{}).gate

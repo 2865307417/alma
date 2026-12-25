@@ -261,7 +261,7 @@ type Runner struct {
 	// background turn, whose Task and run_script stay in Node (the tools
 	// they run inside are held to the gate there).
 	PersonalHeld func(ctx context.Context, threadID, source string) bool
-	// ToolsList (PM-501) is every tool a thread may call (GET
+	// ToolsList (PM-502) is every tool a thread may call (GET
 	// /api/tools/list's body), for a script's listTools(); ok false: Node's.
 	ToolsList func(ctx context.Context, threadID string) (body []byte, ok bool)
 	// TaskResolve is the Task call's input resolution in Go
