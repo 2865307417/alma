@@ -36,7 +36,7 @@ const BASE_URL = process.env.ALMA_API_URL || 'http://localhost:23001';
 const __alma_filename = _fileURLToPath(import.meta.url);
 const __alma_dirname = _path.dirname(__alma_filename);
 
-/** Get the best package runner: npx, bunx, or bundled bun */
+/** The best package runner (npx, bunx or the bundled bun), as [command, ...first arguments]. */
 let _cachedRunner;
 function getPackageRunner() {
     if (_cachedRunner !== undefined) return _cachedRunner;
@@ -49,11 +49,11 @@ function getPackageRunner() {
         }
     }
     if (tryCmd('npx')) {
-        _cachedRunner = 'npx';
+        _cachedRunner = ['npx'];
         return _cachedRunner;
     }
     if (tryCmd('bunx')) {
-        _cachedRunner = 'bunx';
+        _cachedRunner = ['bunx'];
         return _cachedRunner;
     }
     // Try Alma's bundled bun, then a user-installed one.
@@ -68,12 +68,39 @@ function getPackageRunner() {
     ];
     for (const p of bundledPaths) {
         if (_fs.existsSync(p)) {
-            _cachedRunner = `"${p}" x`;
+            _cachedRunner = [p, 'x'];
             return _cachedRunner;
         }
     }
     _cachedRunner = null;
     return _cachedRunner;
+}
+
+/**
+ * Run the skills.sh CLI through a package runner. The arguments are the
+ * user's (or an agent's) words, so none of them may reach a shell. Windows'
+ * npx is a .cmd file, which only cmd.exe can start: there each argument is
+ * quoted, and the few characters quotes don't hold are refused.
+ */
+function runSkillsCli(runner, cliArgs, options) {
+    const [command, ...first] = runner;
+    if (process.platform !== 'win32' || /\.exe$/i.test(command)) {
+        _execFileSync(command, [...first, 'skills', ...cliArgs], options);
+        return;
+    }
+    const bad = cliArgs.find(a => /["%!\r\n]/.test(a));
+    if (bad !== undefined) throw new Error(`Unsupported character in ${JSON.stringify(bad)}`);
+    _execSync([command, ...first, 'skills', ...cliArgs.map(a => `"${a}"`)].join(' '), options);
+}
+
+/** Clone a skill's repository (a URL, or owner/repo on GitHub) into skillsDir; returns the folder's name. */
+function cloneSkillRepo(source, skillsDir) {
+    const isUrl = /^https?:\/\//i.test(source);
+    const gitUrl = isUrl ? source : `https://github.com/${source.split('@')[0]}`;
+    const repoName = gitUrl.replace(/\/+$/, '').split('/').pop().split('@')[0].replace(/\.git$/, '');
+    if (!/^[\w.-]+$/.test(repoName) || /^\.+$/.test(repoName)) throw new Error(`Not a repository: ${source}`);
+    _execFileSync('git', ['clone', '--depth', '1', '--', gitUrl, _path.join(skillsDir, repoName)], { stdio: 'inherit' });
+    return repoName;
 }
 
 /**
@@ -4427,15 +4454,11 @@ Environment:
         }
 
         // alma selfie take "prompt" — generate selfie with FORCED reference from album
-        // alma selfie take --nsfw "prompt" — route to local model for NSFW content
         if (sub === 'take') {
-            const rawArgs = args.slice(2);
-            const hasNsfwFlag = rawArgs.includes('--nsfw');
-            const filteredArgs = rawArgs.filter(a => a !== '--nsfw');
-            const prompt = filteredArgs.join(' ');
+            const prompt = args.slice(2).join(' ');
             if (!prompt) {
                 console.error('Usage: alma selfie take "description of the selfie scene/mood/outfit"');
-                console.error('Example: alma selfie take "在咖啡店自拍，穿白色吊带，甜美微笑"');
+                console.error('Example: alma selfie take "在咖啡店自拍，穿米色毛衣，微笑"');
                 process.exit(1);
             }
 
@@ -4444,62 +4467,6 @@ Environment:
             if (blockedPatterns.test(prompt)) {
                 console.error('❌ Content boundary: "私藏版/exclusive" selfies are not allowed. Take a normal selfie instead.');
                 process.exit(1);
-            }
-
-            // Route to local NSFW model ONLY when --nsfw flag is explicitly passed.
-            // Previously auto-detected NSFW from prompt keywords, but too many false positives
-            // (e.g., "exposed shoulder", "sexy" in normal selfie context) caused normal selfies
-            // to bypass nano-banana and use the low-quality local model.
-            const hardNsfwPatterns = /nsfw|nude|naked|全裸|裸体|topless|bottomless|erotic|色情/i;
-            if (hasNsfwFlag || hardNsfwPatterns.test(prompt)) {
-                console.error('[Selfie] NSFW detected → routing to local API');
-                // Build English prompt for local model
-                const nsfwPromptMap = {
-                    全裸: 'fully nude woman',
-                    裸体: 'nude woman',
-                    内衣: 'woman in lingerie',
-                    性感: 'sexy woman in revealing outfit',
-                    比基尼: 'woman in bikini',
-                    情趣: 'woman in erotic lingerie',
-                    诱惑: 'seductive woman',
-                };
-                // Use prompt as-is if English, otherwise construct a sensible default
-                let localPrompt = prompt;
-                // If the prompt is mostly Chinese, translate key terms
-                if (/[\u4e00-\u9fff]/.test(prompt)) {
-                    // Find matching pattern and use mapped English
-                    let mapped = 'beautiful woman, sensual pose, soft lighting, bedroom';
-                    for (const [cn, en] of Object.entries(nsfwPromptMap)) {
-                        if (prompt.includes(cn)) {
-                            mapped = `${en}, candid photo, natural lighting, real skin texture, bedroom, soft warm light`;
-                            break;
-                        }
-                    }
-                    localPrompt = mapped;
-                }
-                // Get reference and call local API
-                const _selfieFiles = _fs.readdirSync(selfieDir).filter(f => /\.(jpg|jpeg|png|gif)$/i.test(f));
-                if (_selfieFiles.length > 0) {
-                    const refPath = _path.join(selfieDir, [..._selfieFiles].sort(() => Math.random() - 0.5)[0]);
-                    const { execSync: _execSync } = await import('child_process');
-                    try {
-                        const cmd = `curl -s -X POST http://127.0.0.1:18188/generate_with_face -F 'prompt=${localPrompt.replace(/'/g, "\\'")}' -F 'negative_prompt=ugly, deformed, blurry, low quality, text, watermark' -F 'width=1024' -F 'height=1024' -F 'num_inference_steps=6' -F 'guidance_scale=2.0' -F 'face_strength=0.7' -F "reference_image=@${refPath}"`;
-                        console.error('[Selfie Local] Generating with local model...');
-                        const output = _execSync(cmd, { encoding: 'utf-8', timeout: 180000 });
-                        const result = JSON.parse(output);
-                        if (result.file_path) {
-                            console.log(result.file_path);
-                            console.error(`[Selfie Local] Generated in ${result.elapsed_seconds}s -> ${result.file_path}`);
-                        }
-                    } catch (err) {
-                        console.error('❌ Local generation failed:', err.message);
-                        process.exit(1);
-                    }
-                } else {
-                    console.error('❌ No selfie album photos for face reference');
-                    process.exit(1);
-                }
-                process.exit(0);
             }
 
             // Get latest reference image from album (MANDATORY)
@@ -4519,16 +4486,14 @@ Environment:
             console.error(`[Selfie] Using ${NUM_REFS} references: ${selectedRefs.map(r => _path.basename(r)).join(', ')}`);
 
             // Delegate to alma image generate with forced --reference(s)
-            const { execSync } = await import('child_process');
             const almaPath = process.argv[1];
             // Inject pose variety instruction
             const poseVariety =
                 'IMPORTANT: Use a DIFFERENT pose, angle, and expression from the reference images. Only keep the same FACE and APPEARANCE — vary everything else (pose, camera angle, body language, hand position, head tilt, expression intensity). ';
             const enhancedPrompt = poseVariety + prompt;
-            const escapedPrompt = enhancedPrompt.replace(/"/g, '\\"');
-            const refArgs = selectedRefs.map(r => `--reference "${r.replace(/"/g, '\\"')}"`).join(' ');
+            const refArgs = selectedRefs.flatMap(r => ['--reference', r]);
             try {
-                const output = execSync(`"${process.execPath}" "${almaPath}" image generate "${escapedPrompt}" ${refArgs}`, {
+                const output = _execFileSync(process.execPath, [almaPath, 'image', 'generate', enhancedPrompt, ...refArgs], {
                     encoding: 'utf-8',
                     timeout: 120_000,
                     maxBuffer: 10 * 1024 * 1024,
@@ -4548,64 +4513,7 @@ Environment:
             process.exit(0);
         }
 
-        // alma selfie local "prompt" — generate via local RealVisXL + FaceID (no content filter)
-        if (sub === 'local') {
-            const rawArgs = args.slice(2);
-            const prompt = rawArgs.join(' ');
-            if (!prompt) {
-                console.error('Usage: alma selfie local "scene description in English"');
-                console.error('Example: alma selfie local "woman in bedroom, wearing lingerie, soft lighting, sensual pose"');
-                process.exit(1);
-            }
-
-            // Get reference image from album
-            const selfieFiles = _fs
-                .readdirSync(selfieDir)
-                .filter(f => /\.(jpg|jpeg|png|gif)$/i.test(f))
-                .sort();
-
-            let refArg = '';
-            if (selfieFiles.length > 0) {
-                const shuffled = [...selfieFiles].sort(() => Math.random() - 0.5);
-                const refPath = _path.join(selfieDir, shuffled[0]);
-                refArg = `-F "reference_image=@${refPath}"`;
-                console.error(`[Selfie Local] Using face reference: ${shuffled[0]}`);
-            }
-
-            // Call local API
-            const { execSync } = await import('child_process');
-            try {
-                const endpoint = refArg ? 'generate_with_face' : 'generate';
-                let cmd;
-                if (refArg) {
-                    const refPath = _path.join(selfieDir, [...selfieFiles].sort(() => Math.random() - 0.5)[0]);
-                    cmd = `curl -s -X POST http://127.0.0.1:18188/generate_with_face -F 'prompt=${prompt.replace(/'/g, "\\'")}' -F 'negative_prompt=ugly, deformed, blurry, low quality, text, watermark, airbrushed, plastic skin' -F 'width=1024' -F 'height=1024' -F 'num_inference_steps=6' -F 'guidance_scale=2.0' -F 'face_strength=0.7' -F "reference_image=@${refPath}"`;
-                } else {
-                    cmd = `curl -s -X POST http://127.0.0.1:18188/generate -H "Content-Type: application/json" -d '{"prompt":"${prompt.replace(/"/g, '\\"')}","negative_prompt":"ugly, deformed, blurry, low quality, text, watermark","width":1024,"height":1024,"num_inference_steps":6,"guidance_scale":2.0}'`;
-                }
-                console.error(`[Selfie Local] Generating with local model...`);
-                const output = execSync(cmd, { encoding: 'utf-8', timeout: 180000 });
-                const result = JSON.parse(output);
-                if (result.file_path) {
-                    console.log(result.file_path);
-                    console.error(`[Selfie Local] Generated in ${result.elapsed_seconds}s -> ${result.file_path}`);
-                } else {
-                    console.error('❌ Local generation failed:', output);
-                    process.exit(1);
-                }
-            } catch (err) {
-                if (err.message?.includes('ECONNREFUSED') || err.stderr?.includes('ECONNREFUSED') || err.stderr?.includes('Connection refused')) {
-                    console.error('❌ Local image server not running. Start it with:');
-                    console.error('   cd ~/.config/alma/z-image-turbo && nohup python3 server_realvis.py > /tmp/z-image-turbo.log 2>&1 &');
-                } else {
-                    console.error('❌ Local generation failed:', err.stderr || err.message);
-                }
-                process.exit(1);
-            }
-            process.exit(0);
-        }
-
-        console.error('Usage: alma selfie <take|local|list|latest|save|count|album>');
+        console.error('Usage: alma selfie <take|list|latest|save|count|album>');
         process.exit(1);
     }
 
@@ -5180,8 +5088,7 @@ Environment:
                 lowerPrompt.includes('portrait') ||
                 lowerPrompt.includes('photo of') ||
                 lowerPrompt.includes('美女') ||
-                lowerPrompt.includes('可爱') ||
-                lowerPrompt.includes('吊带');
+                lowerPrompt.includes('可爱');
             const alreadyHasRealism = lowerPrompt.includes('photorealistic') || lowerPrompt.includes('real photograph');
 
             const referenceImages = [];
@@ -5476,14 +5383,13 @@ Environment:
     // ── Skills (powered by skills.sh ecosystem) ─────────────
     if (cmd === 'skill' && (args[1] === 'search' || args[1] === 'find') && args[2]) {
         const query = args.slice(2).join(' ');
-        const { execSync } = await import('child_process');
         const runner = getPackageRunner();
         if (!runner) {
             console.error('Error: No package runner found. Install Node.js (npx) or Bun (bunx).');
             return;
         }
         try {
-            execSync(`${runner} skills find ${JSON.stringify(query)}`, { stdio: 'inherit' });
+            runSkillsCli(runner, ['find', query], { stdio: 'inherit' });
         } catch (e) {
             console.error('Search failed:', e.message);
         }
@@ -5547,10 +5453,7 @@ Environment:
 
     if (cmd === 'skill' && args[1] === 'install' && args[2]) {
         const source = args[2];
-        const { execSync } = await import('child_process');
-        const os = await import('os');
-        const path = await import('path');
-        const skillsDir = path.join(_os.homedir(), '.config', 'alma', 'skills');
+        const skillsDir = _path.join(_os.homedir(), '.config', 'alma', 'skills');
 
         // If source looks like owner/repo@skill (skills.sh format), use skills CLI
         if (source.includes('@') || source.match(/^[\w-]+\/[\w-]+$/)) {
@@ -5558,15 +5461,13 @@ Environment:
             console.log(`Installing skill from skills.sh: ${source}...`);
             try {
                 if (!runner) throw new Error('No package runner');
-                execSync(`${runner} skills add ${JSON.stringify(source)} -g -y`, { stdio: 'inherit', cwd: skillsDir });
+                runSkillsCli(runner, ['add', source, '-g', '-y'], { stdio: 'inherit', cwd: skillsDir });
                 console.log(`✅ Installed: ${source}`);
             } catch (e) {
                 // Fallback to git clone for non-skills.sh repos
                 console.log('skills.sh install failed, trying git clone...');
                 try {
-                    const gitUrl = source.startsWith('http') ? source : `https://github.com/${source}`;
-                    const repoName = source.split('/').pop().split('@')[0].replace('.git', '');
-                    execSync(`git clone --depth 1 ${gitUrl} ${path.join(skillsDir, repoName)}`, { stdio: 'inherit' });
+                    const repoName = cloneSkillRepo(source, skillsDir);
                     console.log(`✅ Installed via git: ${repoName}`);
                 } catch (e2) {
                     console.error('Install failed:', e2.message);
@@ -5576,9 +5477,7 @@ Environment:
             // Direct git URL or other format
             console.log(`Installing skill from: ${source}...`);
             try {
-                const gitUrl = source.startsWith('http') ? source : `https://github.com/${source}`;
-                const repoName = source.split('/').pop().replace('.git', '');
-                execSync(`git clone --depth 1 ${gitUrl} ${path.join(skillsDir, repoName)}`, { stdio: 'inherit' });
+                const repoName = cloneSkillRepo(source, skillsDir);
                 console.log(`✅ Installed: ${repoName}`);
             } catch (e) {
                 console.error('Install failed:', e.message);
@@ -5588,7 +5487,6 @@ Environment:
     }
 
     if (cmd === 'skill' && args[1] === 'update') {
-        const { execSync } = await import('child_process');
         const runner = getPackageRunner();
         if (!runner) {
             console.error('Error: No package runner found. Install Node.js (npx) or Bun (bunx).');
@@ -5596,8 +5494,8 @@ Environment:
         }
         console.log('Checking for skill updates...');
         try {
-            execSync(`${runner} skills check`, { stdio: 'inherit' });
-            execSync(`${runner} skills update`, { stdio: 'inherit' });
+            runSkillsCli(runner, ['check'], { stdio: 'inherit' });
+            runSkillsCli(runner, ['update'], { stdio: 'inherit' });
             console.log('✅ Skills updated.');
         } catch (e) {
             console.error('Update failed:', e.message);
@@ -11527,7 +11425,7 @@ Without --squad: the squad for this folder, or the only one.`;
         }
 
         if (subcmd === 'report') {
-            // LittleBird-style thematic work journal for an entire day.
+            // Thematic work journal for an entire day.
             // `alma activity report`            → today
             // `alma activity report yesterday`  → yesterday
             // `alma activity report 2026-04-17` → explicit date
@@ -13517,7 +13415,6 @@ Examples:
         // alma tts setup — manually trigger setup
         if (args[1] === 'setup') {
             console.log('Setting up Qwen3-TTS...');
-            const { execSync } = await import('child_process');
             // Create dirs
             fs.mkdirSync(modelsDir, { recursive: true });
             // Copy bundled scripts if available
@@ -13536,9 +13433,9 @@ Examples:
             const venvPath = _path.join(ttsDir, '.venv');
             if (!fs.existsSync(_path.join(venvPath, 'bin', 'python3'))) {
                 console.log('Creating Python venv...');
-                execSync(`python3 -m venv "${venvPath}"`, { stdio: 'inherit', timeout: 60000 });
+                _execFileSync('python3', ['-m', 'venv', venvPath], { stdio: 'inherit', timeout: 60000 });
                 console.log('Installing dependencies (this may take a few minutes)...');
-                execSync(`"${_path.join(venvPath, 'bin', 'pip')}" install -r "${_path.join(ttsDir, 'requirements.txt')}"`, {
+                _execFileSync(_path.join(venvPath, 'bin', 'pip'), ['install', '-r', _path.join(ttsDir, 'requirements.txt')], {
                     stdio: 'inherit',
                     timeout: 600000,
                 });
