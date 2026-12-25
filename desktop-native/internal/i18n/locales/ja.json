@@ -2100,7 +2100,7 @@
             "caCertPathDesc": "TLS 検査プロキシ（Zscaler など）を使う企業ネットワーク向けの PEM バンドル。システムのルート証明書に追加され、すべての外部接続に適用されます。空の場合は SSL_CERT_FILE / REQUESTS_CA_BUNDLE 環境変数を参照します。",
             "remoteRoutes": "リモートコンピューター",
             "remoteRoutesLan": "ローカルネットワーク",
-            "remoteRoutesTailnet": "Tailscale",
+            "remoteRoutesTailnet": "Tailscale / VPN",
             "remoteRoutesRelay": "暗号化リレー"
         },
         "webSearch": {
@@ -2144,9 +2144,9 @@
             "relayConnection": "リレー接続",
             "deviceName": "デバイス名",
             "deviceNameHint": "スマートフォンや他のデバイスでこのコンピュータが表示される名前です。空欄にするとシステムの名前を使います。",
-            "tailnetAddress": "Tailscale アドレス",
+            "tailnetAddress": "仮想 LAN アドレス",
             "tailnetAddressPlaceholder": "例: 100.101.7.3",
-            "tailnetAddressHint": "Tailscale が Loon や Surge などのプロキシアプリ内で動いていて、Alma が見つけられないときだけ入力します。",
+            "tailnetAddressHint": "Tailscale、EasyTier、ZeroTier、WireGuard でのこのコンピュータのアドレスです。通常は Alma が自動で見つけます。Tailscale が Loon や Surge の中で動いている場合など、見つからないときだけ入力してください。",
             "deviceNameSave": "保存",
             "deviceNameSaved": "保存しました",
             "officialRelayHint": "Alma リレー（{{host}}）を使用します。",
@@ -6781,6 +6781,7 @@
             "notConnected": "未接続",
             "direct": "ローカルネットワーク",
             "tailscale": "Tailscale で直接接続",
+            "vpn": "VPN で直接接続",
             "relay": "Relay 経由",
             "connecting": "接続中…",
             "relayReconnecting": "再接続中 · Relay 経由",

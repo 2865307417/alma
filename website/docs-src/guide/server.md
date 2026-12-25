@@ -26,7 +26,7 @@ curl -fsSLO https://raw.githubusercontent.com/yetone/alma-releases/main/docker/c
 docker compose up -d
 ```
 
-The image is `ghcr.io/yetone/alma-server` (amd64 and arm64). Everything it keeps lives in the `alma` volume. It uses the host's network, so a phone on the same Wi-Fi or Tailscale network can reach it directly.
+The image is `ghcr.io/yetone/alma-server` (amd64 and arm64). Everything it keeps lives in the `alma` volume. It uses the host's network, so a phone on the same Wi-Fi, Tailscale or other virtual network (EasyTier, ZeroTier, WireGuard) can reach it directly.
 
 ## Run
 

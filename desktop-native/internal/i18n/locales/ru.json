@@ -2146,7 +2146,7 @@
             "caCertPathDesc": "PEM-набор для корпоративных сетей за прокси, перехватывающими TLS (например, Zscaler). Добавляется ко всем исходящим соединениям поверх системных корневых сертификатов. Если пусто, используются переменные окружения SSL_CERT_FILE / REQUESTS_CA_BUNDLE.",
             "remoteRoutes": "Удалённые компьютеры",
             "remoteRoutesLan": "Локальная сеть",
-            "remoteRoutesTailnet": "Tailscale",
+            "remoteRoutesTailnet": "Tailscale / VPN",
             "remoteRoutesRelay": "Шифрованный ретранслятор"
         },
         "webSearch": {
@@ -2188,9 +2188,9 @@
             "relayConnection": "Подключение к ретранслятору",
             "deviceName": "Имя устройства",
             "deviceNameHint": "Так этот компьютер будет отображаться на телефоне и других устройствах. Оставьте пустым, чтобы взять имя из системы.",
-            "tailnetAddress": "Адрес Tailscale",
+            "tailnetAddress": "Адрес в виртуальной сети",
             "tailnetAddressPlaceholder": "напр. 100.101.7.3",
-            "tailnetAddressHint": "Нужен, только если Tailscale работает внутри прокси-приложения (Loon, Surge) и Alma не может его найти.",
+            "tailnetAddressHint": "Адрес этого компьютера в Tailscale, EasyTier, ZeroTier или WireGuard. Обычно Alma находит его сама. Заполните, только если не нашла, например когда Tailscale работает внутри Loon или Surge.",
             "deviceNameSave": "Сохранить",
             "deviceNameSaved": "Сохранено",
             "officialRelayHint": "Используется ретранслятор Alma ({{host}}).",
@@ -6885,6 +6885,7 @@
             "notConnected": "Нет подключения",
             "direct": "Локальная сеть",
             "tailscale": "Напрямую через Tailscale",
+            "vpn": "Напрямую через VPN",
             "relay": "Через ретранслятор",
             "connecting": "Подключение…",
             "relayReconnecting": "Переподключение · через ретранслятор",

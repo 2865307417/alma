@@ -519,6 +519,7 @@ private fun Panel(
     val routeWord = when (app.route) {
         TunnelRoute.Direct -> when (app.road) {
             DirectRoad.Tailscale -> "Tailscale"
+            DirectRoad.Vpn -> "Direct over VPN"
             DirectRoad.Internet -> "Direct over the internet"
             else -> "Local network"
         }

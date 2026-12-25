@@ -2140,7 +2140,7 @@
             "caCertPathDesc": "PEM bundle for corporate networks behind TLS-intercepting proxies (e.g. Zscaler). Added on top of the system roots for all outbound connections. SSL_CERT_FILE / REQUESTS_CA_BUNDLE environment variables are used as fallback when empty.",
             "remoteRoutes": "Remote computers",
             "remoteRoutesLan": "Local network",
-            "remoteRoutesTailnet": "Tailscale",
+            "remoteRoutesTailnet": "Tailscale / VPN",
             "remoteRoutesRelay": "Encrypted relay"
         },
         "webSearch": {
@@ -2184,9 +2184,9 @@
             "relayConnection": "Relay connection",
             "deviceName": "Device name",
             "deviceNameHint": "How your phone and other devices list this computer. Leave empty to use the name from the system.",
-            "tailnetAddress": "Tailscale address",
+            "tailnetAddress": "Virtual network address",
             "tailnetAddressPlaceholder": "e.g. 100.101.7.3",
-            "tailnetAddressHint": "Only needed when Tailscale runs inside a proxy app such as Loon or Surge, where Alma can't find it.",
+            "tailnetAddressHint": "This computer's address on Tailscale, EasyTier, ZeroTier or WireGuard. Alma finds most of them by itself. Fill it in only when it can't, for example when Tailscale runs inside Loon or Surge.",
             "deviceNameSave": "Save",
             "deviceNameSaved": "Saved",
             "officialRelayHint": "Uses the Alma relay ({{host}}).",
@@ -6844,6 +6844,7 @@
             "notConnected": "Not connected",
             "direct": "Local network",
             "tailscale": "Direct over Tailscale",
+            "vpn": "Direct over VPN",
             "relay": "Via relay",
             "connecting": "Connecting…",
             "relayReconnecting": "Reconnecting · via relay",

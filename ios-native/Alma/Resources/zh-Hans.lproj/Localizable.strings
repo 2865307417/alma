@@ -142,6 +142,7 @@
 "Connected · Direct" = "已连接 · 直连";
 "Connected · Local network" = "已连接 · 局域网直连";
 "Connected · Direct over Tailscale" = "已连接 · Tailscale 直连";
+"Connected · Direct over VPN" = "已连接 · 虚拟局域网直连";
 "Connected · Direct over the internet" = "已连接 · 外网直连";
 "Connected · Via relay" = "已连接 · 经中继";
 "Connecting to your Mac…" = "正在连接你的 Mac…";
@@ -310,6 +311,7 @@
 "Loading…" = "正在加载…";
 "Local network" = "局域网";
 "Direct over Tailscale" = "Tailscale 直连";
+"Direct over VPN" = "虚拟局域网直连";
 "Direct over the internet" = "外网直连";
 "Lock" = "锁定";
 "Lock computer" = "锁定电脑";
@@ -1251,9 +1253,9 @@
 /* Settings → Advanced → Connection route (RoutePreference). */
 "Connection route" = "连接线路";
 "Automatic" = "自动";
-"Skip Tailscale" = "不走 Tailscale";
-"Tailscale only" = "只走 Tailscale";
-"Tailscale only: the Mac didn't answer on its Tailscale address. Check that Tailscale is on, on the phone and on the Mac." = "只走 Tailscale：Mac 的 Tailscale 地址没有应答。请确认手机和 Mac 上的 Tailscale 都已打开。";
+"Skip Tailscale / VPN" = "不走 Tailscale / VPN";
+"Tailscale / VPN only" = "只走 Tailscale / VPN";
+"Tailscale / VPN only: the computer didn't answer on its Tailscale or VPN address. Check that the VPN is on, on the phone and on the computer." = "只走 Tailscale / VPN：电脑的 Tailscale 或虚拟局域网地址没有应答。请确认手机和电脑上的 VPN 都已打开。";
 "Relay only" = "仅中继";
 "Send to" = "发送到";
 

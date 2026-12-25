@@ -580,7 +580,7 @@ actor RelayTunnel {
     }
 
     /// Why a "Tailscale only" connect found no road.
-    static let tailnetOnlyFailure = String(localized: "Tailscale only: the Mac didn't answer on its Tailscale address. Check that Tailscale is on, on the phone and on the Mac.")
+    static let tailnetOnlyFailure = String(localized: "Tailscale / VPN only: the computer didn't answer on its Tailscale or VPN address. Check that the VPN is on, on the phone and on the computer.")
 
     private static func relayIsDown(_ error: Error) -> Bool {
         if case .down? = error as? RelayDialFailure { return true }
@@ -1462,7 +1462,7 @@ actor RelayTunnel {
                 }
             }
         }
-        setRoute(link.route, road: onRTC || (onTailnet && !onTailscale) ? .internet : onTailscale ? .tailscale : .lan)
+        setRoute(link.route, road: onRTC || (onTailnet && !onTailscale) ? .internet : onTailscale ? .ofTailnet(host: link.host) : .lan)
         setState(.ready)
         startHeartbeat()
         Task(priority: .utility) { [weak self] in await self?.afterReady(epoch: myEpoch) }

@@ -2138,7 +2138,7 @@
             "caCertPathDesc": "用于 TLS 拦截代理（如 Zscaler）企业网络的 PEM 证书包。在系统根证书基础上追加，作用于所有出站连接。留空时回退读取 SSL_CERT_FILE / REQUESTS_CA_BUNDLE 环境变量。",
             "remoteRoutes": "远程电脑",
             "remoteRoutesLan": "局域网",
-            "remoteRoutesTailnet": "Tailscale",
+            "remoteRoutesTailnet": "Tailscale / 虚拟局域网",
             "remoteRoutesRelay": "加密中继"
         },
         "webSearch": {
@@ -2182,9 +2182,9 @@
             "relayConnection": "中继连接",
             "deviceName": "设备名称",
             "deviceNameHint": "手机和其他设备上显示的这台电脑的名称。留空则使用系统名称。",
-            "tailnetAddress": "Tailscale 地址",
+            "tailnetAddress": "虚拟局域网地址",
             "tailnetAddressPlaceholder": "例如 100.101.7.3",
-            "tailnetAddressHint": "只有 Tailscale 跑在 Loon、Surge 这类代理 App 里、Alma 找不到它时才需要填。",
+            "tailnetAddressHint": "这台电脑在 Tailscale、EasyTier、ZeroTier 或 WireGuard 里的地址。Alma 一般能自己找到，找不到时才需要填，比如 Tailscale 跑在 Loon、Surge 这类代理 App 里。",
             "deviceNameSave": "保存",
             "deviceNameSaved": "已保存",
             "officialRelayHint": "使用 Alma 官方中继（{{host}}）。",
@@ -6830,6 +6830,7 @@
             "notConnected": "未连接",
             "direct": "局域网直连",
             "tailscale": "Tailscale 直连",
+            "vpn": "虚拟局域网直连",
             "relay": "经由 Relay",
             "connecting": "正在连接…",
             "relayReconnecting": "正在重连 · 经由 Relay",

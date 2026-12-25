@@ -26,9 +26,24 @@ enum DirectRoad: String, Sendable {
     case lan
     /// The Mac's Tailscale address.
     case tailscale
+    /// Its address on another virtual network the phone is on through its
+    /// VPN: EasyTier, ZeroTier, WireGuard (X: databottle).
+    case vpn
     /// Across the open internet: the Mac's public address, or a WebRTC
     /// hole punched through both NATs.
     case internet
+}
+
+extension DirectRoad {
+    /// The road to one of the candidates' `tailnet` addresses: Tailscale's
+    /// own are 100.64.0.0/10 and *.ts.net names.
+    static func ofTailnet(host: String?) -> DirectRoad {
+        guard let host = host?.lowercased() else { return .tailscale }
+        if host.hasSuffix(".ts.net") || host.hasSuffix(".ts.net.") { return .tailscale }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        guard parts.count == 4, parts[0] == 100, let b = parts[1], (64...127).contains(b), parts[2] != nil, parts[3] != nil else { return .vpn }
+        return .tailscale
+    }
 }
 
 /// Which roads the user lets the tunnel take (Settings → Advanced →

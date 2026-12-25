@@ -561,6 +561,7 @@ private fun StatusText(app: AppModel) {
             TunnelRoute.Direct -> when (app.road) {
                 DirectRoad.Lan -> "Connected · Local network"
                 DirectRoad.Tailscale -> "Connected · Direct over Tailscale"
+                DirectRoad.Vpn -> "Connected · Direct over VPN"
                 DirectRoad.Internet -> "Connected · Direct over the internet"
                 null -> "Connected · Direct"
             } to Theme.accent
@@ -685,9 +686,9 @@ private fun RoutePreferenceRow(separator: Boolean = false) {
     val label = { p: me.yetone.alma.relay.RoutePreference ->
         when (p) {
             me.yetone.alma.relay.RoutePreference.Automatic -> "Automatic"
-            me.yetone.alma.relay.RoutePreference.NoTailnet -> "Skip Tailscale"
+            me.yetone.alma.relay.RoutePreference.NoTailnet -> "Skip Tailscale / VPN"
             me.yetone.alma.relay.RoutePreference.RelayOnly -> "Relay only"
-            me.yetone.alma.relay.RoutePreference.TailnetOnly -> "Tailscale only"
+            me.yetone.alma.relay.RoutePreference.TailnetOnly -> "Tailscale / VPN only"
         }
     }
     Box {

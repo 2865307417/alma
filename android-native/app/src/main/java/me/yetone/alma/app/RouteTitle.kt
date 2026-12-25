@@ -131,13 +131,14 @@ val AppModel.shownLinkDot: LinkDot?
     }
 
 /** Which direct road while the Mac is reached directly. Screenshot runs pin
- *  it with ALMA_DEV_ROAD=lan | tailscale | internet beside ALMA_DEV_ROUTE=direct. */
+ *  it with ALMA_DEV_ROAD=lan | tailscale | vpn | internet beside ALMA_DEV_ROUTE=direct. */
 val AppModel.shownRoad: DirectRoad?
     get() {
         if (me.yetone.alma.support.DevFlags.env("ALMA_DEV_ROUTE") == "direct") {
             return when (me.yetone.alma.support.DevFlags.env("ALMA_DEV_ROAD")) {
                 "lan" -> DirectRoad.Lan
                 "tailscale" -> DirectRoad.Tailscale
+                "vpn" -> DirectRoad.Vpn
                 "internet" -> DirectRoad.Internet
                 else -> null
             }
@@ -150,13 +151,14 @@ val AppModel.shownRoad: DirectRoad?
  *  through the relay. Port of `TunnelRoute.symbol`. */
 internal fun routeSymbol(route: TunnelRoute?, road: DirectRoad?): String = when {
     route != TunnelRoute.Direct -> "globe"
-    road == DirectRoad.Tailscale || road == DirectRoad.Internet -> "point.3.connected.trianglepath.dotted"
+    road == DirectRoad.Tailscale || road == DirectRoad.Vpn || road == DirectRoad.Internet -> "point.3.connected.trianglepath.dotted"
     else -> "wifi"
 }
 
 internal fun routeSpoken(route: TunnelRoute?, road: DirectRoad?): String = when {
     route != TunnelRoute.Direct -> "Via relay"
     road == DirectRoad.Tailscale -> "Direct over Tailscale"
+    road == DirectRoad.Vpn -> "Direct over VPN"
     road == DirectRoad.Internet -> "Direct over the internet"
     else -> "Local network"
 }

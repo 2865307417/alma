@@ -44,8 +44,23 @@ import java.util.concurrent.atomic.AtomicLong
 enum class TunnelRoute { Direct, Relay }
 
 /** Which kind of direct road: the Mac's LAN address, its Tailscale address,
- *  or across the open internet (its public address, or a WebRTC hole). */
-enum class DirectRoad { Lan, Tailscale, Internet }
+ *  its address on another virtual network the phone is on through its VPN
+ *  (EasyTier, ZeroTier, WireGuard; X: databottle), or across the open
+ *  internet (its public address, or a WebRTC hole). */
+enum class DirectRoad {
+    Lan, Tailscale, Vpn, Internet;
+
+    companion object {
+        /** The road to one of the candidates' `tailnet` addresses:
+         *  Tailscale's own are 100.64.0.0/10 and *.ts.net names. */
+        fun ofTailnet(host: String?): DirectRoad {
+            val h = host?.lowercase()?.removeSuffix(".") ?: return Tailscale
+            if (h.endsWith(".ts.net")) return Tailscale
+            val parts = h.split('.').map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
+            return if (parts.size == 4 && null !in parts && parts[0] == 100 && parts[1] in 64..127) Tailscale else Vpn
+        }
+    }
+}
 
 /** Where the Mac's LAN server listens: `<hostname>.local` first, then its
  *  private IPv4s. [tailnet]: its Tailscale addresses, tried only when no

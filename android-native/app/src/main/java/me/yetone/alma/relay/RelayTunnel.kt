@@ -369,7 +369,7 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         const val ROUTE_SWITCH_WINDOW = 8_000L
         const val ROUTE_SWITCH_REASON = "Switching connection route"
         /** Why a "Tailscale only" connect found no road. */
-        const val TAILNET_ONLY_FAILURE = "Tailscale only: the Mac didn't answer on its Tailscale address. Check that Tailscale is on, on the phone and on the Mac."
+        const val TAILNET_ONLY_FAILURE = "Tailscale / VPN only: the computer didn't answer on its Tailscale or VPN address. Check that the VPN is on, on the phone and on the computer."
         /** Max time a retired link stays alive to finish draining in-flight HTTP calls on route switch. */
         const val RETIRED_DRAIN_TIMEOUT = 30_000L
         /** Request bodies strictly larger than this stream as `hbody` chunks when `sb: 1` is negotiated. */
@@ -1419,7 +1419,7 @@ class RelayTunnel(private val origin: URI, private val code: String) {
         }
         setRoute(l.route, when {
             onRtc || (onTailnet && !onTailscale) -> DirectRoad.Internet
-            onTailscale -> DirectRoad.Tailscale
+            onTailscale -> DirectRoad.ofTailnet(l.reach?.host)
             else -> DirectRoad.Lan
         })
         setState(TunnelState.Ready)

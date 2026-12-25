@@ -71,6 +71,7 @@ struct SettingsView: View {
                 switch app.road {
                 case .lan?: Text("Connected · Local network").foregroundStyle(Theme.accent)
                 case .tailscale?: Text("Connected · Direct over Tailscale").foregroundStyle(Theme.accent)
+                case .vpn?: Text("Connected · Direct over VPN").foregroundStyle(Theme.accent)
                 case .internet?: Text("Connected · Direct over the internet").foregroundStyle(Theme.accent)
                 case nil: Text("Connected · Direct").foregroundStyle(Theme.accent)
                 }
@@ -464,9 +465,9 @@ struct SettingsView: View {
                         if let agents = app.agents { AgentSleepRow(agents: agents) }
                         Picker("Connection route", selection: $routePreference) {
                             Text("Automatic").tag(RoutePreference.automatic)
-                            Text("Skip Tailscale").tag(RoutePreference.noTailnet)
+                            Text("Skip Tailscale / VPN").tag(RoutePreference.noTailnet)
                             Text("Relay only").tag(RoutePreference.relayOnly)
-                            Text("Tailscale only").tag(RoutePreference.tailnetOnly)
+                            Text("Tailscale / VPN only").tag(RoutePreference.tailnetOnly)
                         }
                         .onChange(of: routePreference) {
                             NotificationCenter.default.post(name: RoutePreference.changed, object: nil)

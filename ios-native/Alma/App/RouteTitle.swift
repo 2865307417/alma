@@ -507,7 +507,7 @@ extension AppModel {
     /// Which direct road while the Mac is reached directly.
     var shownRoad: DirectRoad? {
         #if DEBUG
-        // ALMA_DEV_ROAD=lan | tailscale | internet, beside ALMA_DEV_ROUTE=direct.
+        // ALMA_DEV_ROAD=lan | tailscale | vpn | internet, beside ALMA_DEV_ROUTE=direct.
         if ProcessInfo.processInfo.environment["ALMA_DEV_ROUTE"] != nil {
             return ProcessInfo.processInfo.environment["ALMA_DEV_ROAD"].flatMap(DirectRoad.init(rawValue:))
         }
@@ -557,12 +557,12 @@ extension AppModel {
 
 extension TunnelRoute {
     /// The title's glyph for this road: Wi-Fi on the LAN, linked nodes
-    /// straight across the internet (Tailscale, a public address, a
+    /// straight across the internet (Tailscale, a VPN, a public address, a
     /// WebRTC hole), a globe through the relay.
     func symbol(_ road: DirectRoad?) -> String {
         switch (self, road) {
         case (.relay, _): return "globe"
-        case (.direct, .tailscale?), (.direct, .internet?): return "point.3.connected.trianglepath.dotted"
+        case (.direct, .tailscale?), (.direct, .vpn?), (.direct, .internet?): return "point.3.connected.trianglepath.dotted"
         case (.direct, _): return "wifi"
         }
     }
@@ -571,6 +571,7 @@ extension TunnelRoute {
         switch (self, road) {
         case (.relay, _): return "Via relay"
         case (.direct, .tailscale?): return "Direct over Tailscale"
+        case (.direct, .vpn?): return "Direct over VPN"
         case (.direct, .internet?): return "Direct over the internet"
         case (.direct, _): return "Local network"
         }

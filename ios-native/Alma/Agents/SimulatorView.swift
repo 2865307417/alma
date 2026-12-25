@@ -314,6 +314,7 @@ struct SimulatorFullView: View {
         case .direct:
             switch app.shownRoad {
             case .tailscale?: return String(localized: "Tailscale")
+            case .vpn?: return String(localized: "Direct over VPN")
             case .internet?: return String(localized: "Direct over the internet")
             default: return String(localized: "Local network")
             }

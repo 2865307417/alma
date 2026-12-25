@@ -26,7 +26,7 @@ curl -fsSLO https://raw.githubusercontent.com/yetone/alma-releases/main/docker/c
 docker compose up -d
 ```
 
-镜像是 `ghcr.io/yetone/alma-server`（amd64 和 arm64），所有数据都在 `alma` 卷里。容器使用主机网络，同一 Wi-Fi 或 Tailscale 网络里的手机可以直连。
+镜像是 `ghcr.io/yetone/alma-server`（amd64 和 arm64），所有数据都在 `alma` 卷里。容器使用主机网络，同一 Wi-Fi、Tailscale 或其他虚拟局域网（EasyTier、ZeroTier、WireGuard）里的手机可以直连。
 
 ## 运行
 
