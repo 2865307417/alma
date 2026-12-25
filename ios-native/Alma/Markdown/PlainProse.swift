@@ -66,15 +66,16 @@ final class PlainProse {
 
     private final class Read { let prose: PlainProse?; init(_ p: PlainProse?) { prose = p } }
 
-    @MainActor private static let cache: NSCache<NSString, Read> = {
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Read> = {
         let c = NSCache<NSString, Read>()
         c.countLimit = 1000
         return c
     }()
 
     /// Nil for a block MarkdownUI is to draw. `block`: a prose block of a
-    /// reply that is no longer being written.
-    @MainActor static func read(_ block: String, typeSize: DynamicTypeSize) -> PlainProse? {
+    /// reply that is no longer being written. On any thread: a page of many
+    /// blocks reads them before it shows them (MarkdownPage).
+    static func read(_ block: String, typeSize: DynamicTypeSize) -> PlainProse? {
         let key = "\(typeSize)\n\(block)" as NSString
         if let hit = cache.object(forKey: key) { return hit.prose }
         // As MarkdownUI writes it back: its links, pictures and formulas
@@ -147,7 +148,7 @@ final class PlainProse {
         return out
     }
 
-    @MainActor static func make(_ markdown: String, size: CGFloat) -> PlainProse? {
+    static func make(_ markdown: String, size: CGFloat) -> PlainProse? {
         guard !hasEmptyItem(markdown),
               let whole = try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .full)) else { return nil }
         let marksInLinks = hasMarkInLink(markdown)
@@ -401,7 +402,7 @@ struct PlainProseLayout: Layout {
 
 /// The look of text read by Foundation: Theme.alma's `code` and `link`, and
 /// MarkdownUI's own bold, italic and struck through.
-@MainActor struct PlainLook {
+struct PlainLook {
     /// Not rounded: MarkdownUI rounds once, at the end.
     let size: CGFloat
     var strong = false

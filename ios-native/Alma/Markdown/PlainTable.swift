@@ -35,7 +35,7 @@ final class PlainTable {
         }
     }
 
-    @MainActor private static let cache: NSCache<NSString, Read> = {
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Read> = {
         let c = NSCache<NSString, Read>()
         c.countLimit = 64
         return c
@@ -43,7 +43,7 @@ final class PlainTable {
 
     /// `markdown`: as MarkdownUI writes the table back (renderMarkdown), its
     /// links, pictures and formulas already in Markdown's own words.
-    @MainActor static func read(_ markdown: String, typeSize: DynamicTypeSize) -> Read {
+    static func read(_ markdown: String, typeSize: DynamicTypeSize) -> Read {
         let key = "\(typeSize)\n\(markdown)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         let read = Read(table: make(markdown, typeSize: typeSize), least: WideBound.table(markdown, typeSize: typeSize),
@@ -52,7 +52,7 @@ final class PlainTable {
         return read
     }
 
-    @MainActor private static func make(_ markdown: String, typeSize: DynamicTypeSize) -> PlainTable? {
+    private static func make(_ markdown: String, typeSize: DynamicTypeSize) -> PlainTable? {
         guard let model = MarkdownTableModel.parse(markdown) else { return nil }
         let size = typeSize.markdownBody * 15 / 17
         var rows: [[AttributedString]] = []
@@ -70,7 +70,7 @@ final class PlainTable {
 
     /// A cell's text, as Theme.alma's `tableCell` has it. Nil for a cell with
     /// more than text in it.
-    @MainActor private static func text(_ cell: String, look: PlainLook) -> AttributedString? {
+    private static func text(_ cell: String, look: PlainLook) -> AttributedString? {
         guard cell.contains(where: { "\\*_`[]<>&~!\n".contains($0) }) else {
             var out = AttributedString(cell)
             out.font = look.font([])
@@ -97,7 +97,7 @@ extension PlainTable {
 
     private final class Found { let block: Block?; init(_ b: Block?) { block = b } }
 
-    @MainActor private static let blocks: NSCache<NSString, Found> = {
+    nonisolated(unsafe) private static let blocks: NSCache<NSString, Found> = {
         let c = NSCache<NSString, Found>()
         c.countLimit = 200
         return c
@@ -105,7 +105,7 @@ extension PlainTable {
 
     /// Nil for a block that is more than a table, or a table MarkdownUI is to
     /// draw. `block`: one that is no longer being written.
-    @MainActor static func block(_ block: String, typeSize: DynamicTypeSize) -> Block? {
+    static func block(_ block: String, typeSize: DynamicTypeSize) -> Block? {
         guard isWritten(as: block) else { return nil }
         let key = "\(typeSize)\n\(block)" as NSString
         if let hit = blocks.object(forKey: key) { return hit.block }

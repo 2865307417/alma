@@ -541,7 +541,9 @@ enum MarkdownCache {
     private final class Blocks { let value: [MarkdownBlock]; init(_ v: [MarkdownBlock]) { value = v } }
     private final class Content { let value: MarkdownContent; init(_ v: MarkdownContent) { value = v } }
     private static let blocks: NSCache<NSString, Blocks> = { let c = NSCache<NSString, Blocks>(); c.countLimit = 400; return c }()
-    private static let contents: NSCache<NSString, Content> = { let c = NSCache<NSString, Content>(); c.countLimit = 3000; return c }()
+    /// These two, and what they keep, are for any thread: a Markdown file's
+    /// page fills them before its rows show (MarkdownPage).
+    nonisolated(unsafe) private static let contents: NSCache<NSString, Content> = { let c = NSCache<NSString, Content>(); c.countLimit = 3000; return c }()
 
     /// The top-level blocks of `text`. A streaming text changes on every
     /// tick, so it is split afresh and never stored.
@@ -554,11 +556,11 @@ enum MarkdownCache {
         return value
     }
 
-    private static let links: NSCache<NSString, NSNumber> = { let c = NSCache<NSString, NSNumber>(); c.countLimit = 3000; return c }()
+    nonisolated(unsafe) private static let links: NSCache<NSString, NSNumber> = { let c = NSCache<NSString, NSNumber>(); c.countLimit = 3000; return c }()
 
     /// Whether a prose block has a link in it: a written one, a URL, or code
     /// that is an address (CodeURL).
-    static func hasLink(_ block: String) -> Bool {
+    nonisolated static func hasLink(_ block: String) -> Bool {
         let key = block as NSString
         if let hit = links.object(forKey: key) { return hit.boolValue }
         let value = block.contains("://") || block.contains("](") || block.contains("<mailto:")
@@ -568,13 +570,13 @@ enum MarkdownCache {
     }
 
     /// A prose block's text as the parser gets it.
-    static func rewritten(_ block: String) -> String {
+    nonisolated static func rewritten(_ block: String) -> String {
         WebLinks.decorate(CodeURL.linkCode(CJKStrong.rescue(WinPaths.protect(InlineHTML.rewrite(block)))))
     }
 
     /// One prose block, rewritten and parsed. `store: false` for the block
     /// still being streamed into, which will not be asked for again.
-    static func content(_ block: String, store: Bool = true) -> MarkdownContent {
+    nonisolated static func content(_ block: String, store: Bool = true) -> MarkdownContent {
         let key = block as NSString
         if let hit = contents.object(forKey: key) { return hit.value }
         let value = MarkdownInlineImages.content(rewritten(block))
@@ -651,7 +653,7 @@ struct MarkdownText: View, Equatable {
 /// measured again on each tick (its LiveProse holds a closure, which SwiftUI
 /// cannot compare), so a long reply took the whole main thread and typing in
 /// the composer lagged behind (Discord: yaoqianxuL).
-private struct MarkdownBlockRow: View, Equatable {
+struct MarkdownBlockRow: View, Equatable {
     let block: MarkdownBlock
     let live: Bool
     let tail: Double
@@ -998,7 +1000,7 @@ struct ScrollsIfWide<Content: View>: View {
     /// widest cell's text and the 12 pt padding either side. A cell with a
     /// link, an image, math or HTML counts as empty; a table with an escape
     /// (`\|` splits no cell) is not measured.
-    static func table(_ markdown: String, typeSize: DynamicTypeSize) -> CGFloat {
+    nonisolated static func table(_ markdown: String, typeSize: DynamicTypeSize) -> CGFloat {
         guard !markdown.contains("\\") else { return 0 }
         let size = round(typeSize.markdownBody * 15 / 17)
         let body = UIFont.systemFont(ofSize: size)
