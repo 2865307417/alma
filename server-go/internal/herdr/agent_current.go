@@ -1276,15 +1276,15 @@ func AgentCurrentOf(agent string, r AgentConfigRoots) AgentCurrent {
 	return AgentCurrentWithModels(agent, r, nil)
 }
 
-// ClaudeModels is claudeModels: Claude Code's `/model` aliases, each
-// labelled with the model it runs where the user (or a gateway such as
-// Magpie) pointed it elsewhere through ANTHROPIC_DEFAULT_*_MODEL (by its
-// _NAME when one is set), then the other models they configured; Claude's
-// own aliases as they are when nothing is (Discord: jym). The rows of a
-// `modelPicker` setting come right after the aliases, or alone when it
-// replaces the built-in list, as in Claude Code's own /model
+// ClaudeModels is claudeModels: Claude Code's `/model` list (listed,
+// ClaudeListedModels; its aliases alone when nil), an alias labelled with
+// the model it runs where the user (or a gateway such as Magpie) pointed it
+// elsewhere through ANTHROPIC_DEFAULT_*_MODEL (by its _NAME when one is
+// set), then the other models they configured (Discord: jym). The rows of a
+// `modelPicker` setting come right after the list, or alone when it
+// replaces the built-in one, as in Claude Code's own /model
 // (Discord: runtu).
-func ClaudeModels(r AgentConfigRoots) []AgentModel {
+func ClaudeModels(r AgentConfigRoots, listed []AgentModel) []AgentModel {
 	home := rootsHome(r)
 	customDir := jsonx.TrimJS(r.Env["CLAUDE_CONFIG_DIR"])
 	dir := filepath.Join(home, ".claude")
@@ -1299,13 +1299,11 @@ func ClaudeModels(r AgentConfigRoots) []AgentModel {
 	if only {
 		return rows
 	}
+	builtIns := claudeBuiltIns(listed)
 	layers := herdrtranscript.SettingsLayers(dir, r.Cwd, managed)
 	c, err := herdrtranscript.ModelConfigOf(r.Env, layers, nil, nil)
 	if err != nil || c == nil {
-		if len(rows) == 0 {
-			return claudeModels
-		}
-		return addClaudeModels(slices.Clone(claudeModels), rows)
+		return addClaudeModels(builtIns, rows)
 	}
 	merged := map[string]string{}
 	for k, v := range r.Env {
@@ -1326,17 +1324,17 @@ func ClaudeModels(r AgentConfigRoots) []AgentModel {
 	for _, kv := range c.Aliases {
 		runs[kv[0]] = kv[1]
 	}
-	out := make([]AgentModel, 0, len(claudeModels)+len(c.Configured))
-	for _, m := range claudeModels {
+	out := make([]AgentModel, 0, len(builtIns)+len(c.Configured))
+	for _, m := range builtIns {
 		base := strings.TrimSuffix(m.ID, "[1m]")
 		if to := runs[base]; to != "" {
 			name := strings.TrimSpace(merged["ANTHROPIC_DEFAULT_"+strings.ToUpper(base)+"_MODEL_NAME"])
 			if name == "" {
 				name = to
 			}
-			label := m.Label
-			if label == "" {
-				label = m.ID
+			label := m.ID
+			if i := slices.IndexFunc(claudeModels, func(a AgentModel) bool { return a.ID == m.ID }); i >= 0 {
+				label = claudeModels[i].Label
 			}
 			m.Label = label + " · " + name
 		}
@@ -1344,6 +1342,10 @@ func ClaudeModels(r AgentConfigRoots) []AgentModel {
 	}
 	out = addClaudeModels(out, rows)
 	for _, id := range c.Configured {
+		// The version an alias is named by is that alias.
+		if v := claudeVersionName(id); claudeOwnIDRE.MatchString(id) && slices.ContainsFunc(out, func(m AgentModel) bool { return m.Label == v }) {
+			continue
+		}
 		out = addClaudeModels(out, []AgentModel{{ID: id}})
 	}
 	return out
