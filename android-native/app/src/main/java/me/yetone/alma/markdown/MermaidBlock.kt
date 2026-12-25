@@ -61,11 +61,10 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import me.yetone.alma.design.FullScreenCover
 import me.yetone.alma.design.Hairline
 import me.yetone.alma.design.IosFont
 import me.yetone.alma.design.LocalDark
@@ -186,8 +185,7 @@ private fun HeaderButton(symbol: String, tint: Color? = null, action: () -> Unit
 
 @Composable
 private fun MermaidFullView(code: String, dark: Boolean, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        me.yetone.alma.design.FullRateWindow()
+    FullScreenCover(true, onClose, inPage = true) {
         Box(Modifier.fillMaxSize().background(Theme.Surface.codeBlock)) {
             MermaidWebView(code, dark, full = true, Modifier.fillMaxSize().systemBarsPadding()) { _, _ -> }
             Box(

@@ -11,6 +11,7 @@ import me.yetone.alma.design.lift
 import me.yetone.alma.design.iosBottomSafeArea
 import me.yetone.alma.design.iosBottomInset
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -47,10 +48,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -72,13 +75,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
@@ -105,11 +113,11 @@ import me.yetone.alma.design.pressable
 import me.yetone.alma.markdown.Highlighter
 import me.yetone.alma.markdown.MarkdownDocument
 import me.yetone.alma.markdown.expandTabs
-import me.yetone.alma.markdown.fitLines
 import me.yetone.alma.networking.ApiError
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
 import java.io.File
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlinx.coroutines.flow.first
 import me.yetone.alma.support.ImageCache
@@ -423,9 +431,10 @@ private fun share(context: Context, file: File) {
  * Monospaced source with a line-number gutter. Long lines wrap at the
  * screen's edge onto rows with an empty gutter, so a phone reads a log or a
  * Chinese note without scrolling sideways (X: @LinChristi58144: "版面溢出，
- * 需要左右滑动"). Each row is its own lazily built line, so a big file with a
- * long line (a Surge config's base64 cert) never grows one text past what
- * the renderer will draw.
+ * 需要左右滑动"). Rows are built lazily, [SourceBlock.ROWS] to a text, so a
+ * big file with a long line (a Surge config's base64 cert) never grows one
+ * text past what the renderer will draw, and a flick through a log makes one
+ * text for eight rows instead of eight.
  */
 @Composable
 fun SourceView(text: String, language: String, truncated: Boolean = false) {
@@ -446,11 +455,13 @@ fun SourceView(text: String, language: String, truncated: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The columns a row holds at this width.
         val columns = max(20f, (maxWidth - gutter - 12.dp - Theme.Spacing.gutter * 2 - 2.dp) / cw)
-        var rows by remember { mutableStateOf<List<SourceRow>>(emptyList()) }
+        var blocks by remember { mutableStateOf<List<SourceBlock>>(emptyList()) }
         LaunchedEffect(text, language, dark, columns, wide) {
-            rows = withContext(Dispatchers.Default) { buildSourceRows(text, language, dark, columns, wide) }
+            blocks = withContext(Dispatchers.Default) { buildSourceBlocks(text, language, dark, columns, wide) }
         }
-        SelectionContainer {
+        val system = LocalClipboard.current
+        val clipboard = remember(system) { SourceClipboard(system) }
+        CompositionLocalProvider(LocalClipboard provides clipboard) { SelectionContainer {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -458,16 +469,17 @@ fun SourceView(text: String, language: String, truncated: Boolean = false) {
                     top = 12.dp, bottom = 12.dp + bottomInset,
                 ),
             ) {
-                items(rows, key = { it.id }) { row ->
-                    // Each row is one line: clamp it to the code line height, which
-                    // Compose won't shrink below JetBrains Mono's taller natural extent.
-                    Row(Modifier.fitLines(font.lineHeight)) {
-                        Text(
-                            row.number?.toString() ?: "", Modifier.width(gutter),
-                            color = Sys.tertiaryLabel, style = font, textAlign = TextAlign.End, maxLines = 1, softWrap = false,
-                        )
+                items(blocks, key = { it.id }) { block ->
+                    Row {
+                        // Not part of what is copied.
+                        DisableSelection {
+                            Text(
+                                block.numbers, Modifier.width(gutter).fitRows(font.lineHeight, block.rows),
+                                color = Sys.tertiaryLabel, style = font, textAlign = TextAlign.End, softWrap = false,
+                            )
+                        }
                         Spacer(Modifier.width(12.dp))
-                        Text(row.text, style = font, maxLines = 1, softWrap = false)
+                        Text(block.text, Modifier.fitRows(font.lineHeight, block.rows), style = font, softWrap = false)
                     }
                 }
                 if (truncated) {
@@ -479,26 +491,67 @@ fun SourceView(text: String, language: String, truncated: Boolean = false) {
                     }
                 }
             }
-        }
+        } }
     }
 }
 
-private class SourceRow(val id: Int, val number: Int?, val text: AnnotatedString)
+/** A text of [rows] rows, as tall as its rows: Compose won't shrink one below
+ *  JetBrains Mono's taller natural extent, and rounds a row's pitch up. */
+private fun Modifier.fitRows(lineHeight: TextUnit, rows: Int) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val height = rows * ceil(lineHeight.toPx()).toInt()
+    layout(p.width, height) { p.place(0, (height - p.height) / 2) }
+}
 
-private fun buildSourceRows(text: String, language: String, dark: Boolean, columns: Float, wide: Float): List<SourceRow> {
+/** A few rows shown as one text, their numbers as another: a row that goes on from the one above has none. */
+internal class SourceBlock(val id: Int, val rows: Int, val numbers: String, val text: AnnotatedString) {
+    companion object {
+        const val ROWS = 8
+        // Invisible marks for what a copy needs to know and a row doesn't show.
+        /** After a row the screen's edge cut: the line goes on. */
+        const val WRAP = '\u2063'
+        /** After a block's last row, when the line ends there. */
+        const val LINE = '\u2064'
+
+        /** The file's own lines out of rows picked from blocks: a selection joins its texts with nothing between. */
+        fun copied(rows: String): String =
+            rows.removeSuffix("$LINE").replace("$WRAP\n", "").replace("$WRAP", "").replace(LINE, '\n')
+    }
+}
+
+/** What a selection in [SourceView] copies: the file's lines, not the screen's rows. */
+private class SourceClipboard(private val system: Clipboard) : Clipboard by system {
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        val text = clipEntry?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text ?: return system.setClipEntry(clipEntry)
+        system.setClipEntry(ClipEntry(ClipData.newPlainText("text", SourceBlock.copied(text.toString()))))
+    }
+}
+
+internal fun buildSourceBlocks(text: String, language: String, dark: Boolean, columns: Float, wide: Float): List<SourceBlock> {
     val expanded = expandTabs(text)
     val attr = if (expanded.length > 40_000) AnnotatedString(expanded) else Highlighter.attributed(expanded, language, dark)
-    val rows = ArrayList<SourceRow>()
-    var number = 0
+    val blocks = ArrayList<SourceBlock>()
     val chars = attr.text
+    var number = 0
+    var rows = 0
+    var numbers = StringBuilder()
+    var body = AnnotatedString.Builder()
+    fun close(mark: Char? = null) {
+        if (rows == 0) return
+        mark?.let(body::append)
+        blocks.add(SourceBlock(blocks.size, rows, numbers.toString(), body.toAnnotatedString()))
+        rows = 0; numbers = StringBuilder(); body = AnnotatedString.Builder()
+    }
     fun emit(start: Int, end: Int) {
         number += 1
-        var first = true
         var s = start
         for (e in SourceWrap.breaks(chars, start, end, columns, wide)) {
-            rows.add(SourceRow(rows.size, if (first) number else null, attr.subSequence(s, e)))
-            first = false
+            if (rows > 0) { numbers.append('\n'); body.append('\n') }
+            if (s == start) numbers.append(number)
+            body.append(attr, s, e)
             s = e
+            val mark = if (e < end) SourceBlock.WRAP else SourceBlock.LINE
+            if (++rows == SourceBlock.ROWS) close(mark) else if (e < end) body.append(mark)
         }
     }
     var lineStart = 0
@@ -509,8 +562,9 @@ private fun buildSourceRows(text: String, language: String, dark: Boolean, colum
             lineStart = i + 1
         }
     }
-    if (lineStart < chars.length || rows.isEmpty()) emit(lineStart, chars.length)
-    return rows
+    if (lineStart < chars.length || number == 0) emit(lineStart, chars.length)
+    close()
+    return blocks
 }
 
 /** Where a source line breaks into rows `columns` code cells wide. */

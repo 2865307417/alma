@@ -46,4 +46,43 @@ class SourceWrapTest {
         val r = rows(line, 4)
         assertEquals(listOf("ab😀", "😀😀", "😀"), r)
     }
+
+    private fun blocks(text: String, columns: Int = 20) = buildSourceBlocks(text, "text", false, columns.toFloat(), 2f)
+    private fun copied(b: List<SourceBlock>) = SourceBlock.copied(b.joinToString("") { it.text.text })
+
+    @Test fun eightRowsToAText() {
+        val b = blocks((1..20).joinToString("\n") { "line $it" })
+        assertEquals(listOf(8, 8, 4), b.map { it.rows })
+        assertEquals("9\n10\n11\n12\n13\n14\n15\n16", b[1].numbers)
+        // Every row of the numbers stands beside its row of text.
+        b.forEach { x -> assertEquals(x.rows, x.numbers.split('\n').size); assertEquals(x.rows, x.text.text.split('\n').size) }
+    }
+
+    @Test fun aWrappedLineHasOneNumber() {
+        val b = blocks("short\n" + "abcdefghij".repeat(5) + "\nend")
+        assertEquals("1\n2\n\n\n3", b.single().numbers)
+    }
+
+    @Test fun aCopyIsTheFilesOwnLines() {
+        val lines = listOf("first", "", "abcdefghij".repeat(30), "这是一段很长的中文会议纪要没有手动换行，后面还有", "ab😀😀😀😀😀😀😀😀😀😀😀😀", "", "", "x") + (1..30).map { "row $it" }
+        val text = lines.joinToString("\n")
+        assertEquals(text, copied(blocks(text)))
+        // Windows line ends read as lines too.
+        assertEquals(text, copied(blocks(lines.joinToString("\r\n"))))
+        // A copy that ends at a block's end has no line end hanging from it.
+        val first = blocks((1..20).joinToString("\n") { "line $it" })[0]
+        assertEquals((1..8).joinToString("\n") { "line $it" }, SourceBlock.copied(first.text.text))
+    }
+
+    @Test fun anEmptyFileIsOneRow() {
+        assertEquals(listOf("1"), blocks("").map { it.numbers })
+        assertEquals(listOf(1), blocks("").map { it.rows })
+    }
+
+    @Test fun oneVeryLongLineIsManyBlocks() {
+        val text = "0123456789".repeat(40_000)
+        val b = blocks(text, 40)
+        assertTrue(b.size > 1000 && b.all { it.rows <= SourceBlock.ROWS && it.text.length < 8 * 42 })
+        assertEquals(text, copied(b))
+    }
 }

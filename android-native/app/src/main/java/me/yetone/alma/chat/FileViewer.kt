@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,6 +50,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.yetone.alma.agents.HerdrSent
 import me.yetone.alma.app.AppModel
+import me.yetone.alma.artifacts.SourceView
+import me.yetone.alma.design.FullScreenCover
 import me.yetone.alma.design.IosFont
 import me.yetone.alma.design.Spinner
 import me.yetone.alma.design.Sym
@@ -154,22 +155,19 @@ object FileViewer {
     }
 }
 
-/** What FileViewer has open, over everything, full screen. */
+/** What FileViewer has open, over everything, full screen: a file to read in
+ *  the page's own window, a video in one of its own. */
 @Composable
 fun FileViewerHost() {
     val shown = FileViewer.shown ?: return
+    if (shown !is FileViewer.Video) return FullScreenCover(true, FileViewer::close, inPage = true) { ReaderPage(shown) }
     Dialog(
         onDismissRequest = { FileViewer.close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         me.yetone.alma.design.FullRateWindow()
         BackHandler { FileViewer.close() }
-        me.yetone.alma.design.AtTextSize {
-            when (shown) {
-                is FileViewer.Video -> VideoPage(shown)
-                else -> ReaderPage(shown)
-            }
-        }
+        me.yetone.alma.design.AtTextSize { VideoPage(shown) }
     }
 }
 
@@ -235,12 +233,9 @@ private fun ReaderPage(s: FileViewer.Shown) {
                         contentPadding = PaddingValues(start = Theme.Spacing.gutter, end = Theme.Spacing.gutter, top = 12.dp, bottom = 24.dp),
                     )
                 } else {
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        Modifier.fillMaxSize().navigationBarsPadding(),
-                        contentPadding = PaddingValues(Theme.Spacing.gutter),
-                    ) {
-                        item { T(s.text, IosFont.footnote.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), Theme.Text.primary) }
-                    }
+                    // As the Files tab and iOS show one: a row at a time, so a long
+                    // log costs what is on screen, not the whole file laid out at once.
+                    SourceView(s.text, "text")
                 }
                 is FileViewer.Failed -> T(
                     s.message, IosFont.callout, Theme.Text.secondary,
