@@ -40,8 +40,8 @@ func hdcQuoteInto(draft, sel string) string {
 	return q
 }
 
-// hdcQuoteBar watches the selection in area, the conversation's box.
-func (a *App) hdcQuoteBar(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcPaneSt, area ui.Rect) {
+// hdcQuoteBar watches the selection in the conversation, conv.
+func (a *App) hdcQuoteBar(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcPaneSt, conv ui.Element) {
 	st := &s.quote
 	sel, ok := c.TextSelection()
 	sig := ""
@@ -64,8 +64,8 @@ func (a *App) hdcQuoteBar(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 			lines = append(lines, msgSelPartText(pt))
 		}
 		text := strings.TrimSpace(strings.Join(lines, "\n"))
-		r := sel.Rect
-		in := r.X < area.X+area.W && r.X+r.W > area.X && r.Y < area.Y+area.H && r.Y+r.H > area.Y
+		r, area := sel.Rect, conv.Bounds()
+		in := c.SelectionWithin(conv.ID()) && r.X < area.X+area.W && r.X+r.W > area.X && r.Y < area.Y+area.H && r.Y+r.H > area.Y
 		if n := utf8.RuneCountInString(text); in && n >= msgSelMin && n <= msgSelMax {
 			*st = hdcQuoteSel{open: true, sig: sig, evaluated: sig, text: text, rect: r, w: st.w,
 				parts: append([]ui.SelectedText(nil), sel.Parts...)}

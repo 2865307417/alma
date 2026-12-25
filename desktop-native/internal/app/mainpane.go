@@ -309,9 +309,9 @@ func (a *App) chatList(c *ui.Context, p *theme.Palette, ts *threadState, msgs []
 	}
 	// t2_listpad.go: the open dock drops the rail's clearance
 	lr := a.t2ListPadR(list, ts, lrDef)
-	a.czJumpList(c, ts)                    // cz_jump.go
-	a.msgSelNoteList(ts.id, list.Bounds()) // messages_chrome_select.go: the selection pill stays inside it
-	a.z5ActWheel(list)                     // z5_actwheel.go: any wheel ends a segment's anchor
+	a.czJumpList(c, ts)           // cz_jump.go
+	a.msgSelNoteList(ts.id, list) // messages_chrome_select.go: the selection pill stays inside it
+	a.z5ActWheel(list)            // z5_actwheel.go: any wheel ends a segment's anchor
 	// w6_cardjump.go: a crew jump lands on its Task card
 	a.w6CardJumpList(c, ts, list, lt)
 	listW := list.Bounds().W
