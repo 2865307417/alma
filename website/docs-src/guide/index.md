@@ -14,7 +14,7 @@ It is also the GUI client for [herdr](https://herdr.dev): every Claude Code, Cod
 Instead of switching between ChatGPT, Claude, and other AI interfaces, Alma lets you access all your AI providers from a single application. Switch between models with a single click.
 
 ### Privacy First
-Alma runs entirely on your desktop. Your API keys and conversation history stay on your machine - we don't operate any cloud servers that process your data.
+Alma runs on your own computer. Your API keys and conversation history are stored there, and your messages go straight to the AI providers you choose. When you pair a phone, a relay passes end-to-end encrypted traffic between the two. The [privacy policy](/privacy) lists what else Alma sends and how to turn it off.
 
 ### Powerful Features
 Beyond basic chat, Alma offers:
@@ -30,7 +30,7 @@ A modern, clean interface with customizable themes, keyboard shortcuts, and atte
 ## System Requirements
 
 ### macOS
-- macOS 26 or later
+- macOS 12 or later
 - Apple Silicon (M1/M2/M3/M4) or Intel processor
 - 4GB RAM minimum (8GB recommended)
 
@@ -38,7 +38,7 @@ A modern, clean interface with customizable themes, keyboard shortcuts, and atte
 - Windows 10 or Windows 11
 
 ### Linux
-- Ubuntu 20.04 or equivalent (coming soon)
+- x64 or arm64, as an AppImage, `.deb` or `.rpm` package
 
 ## Next Steps
 

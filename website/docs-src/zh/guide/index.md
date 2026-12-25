@@ -43,9 +43,9 @@ Alma 可以记住重要信息，并在相关时自动检索上下文。
 
 ## 系统要求
 
-- **macOS**: macOS 26 或更高版本
+- **macOS**: macOS 12 或更高版本
 - **Windows**: Windows 11
-- **Linux**: Ubuntu 20.04 或其他主流发行版
+- **Linux**: x64 或 arm64，提供 AppImage、`.deb` 和 `.rpm` 安装包
 
 ## 下一步
 
