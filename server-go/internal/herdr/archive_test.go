@@ -174,7 +174,7 @@ func TestArchiveMirrorsNode(t *testing.T) {
 		"fs.writeFileSync(this.file, JSON.stringify({ settings: this.prefs, chats: this.chats, hidden: this.hiddenKeys }));",
 		"sleep_minutes: Math.round(num(v?.sleep_minutes, 5, 24 * 60, d.sleep_minutes)),",
 		"reap_minutes: Math.round(num(v?.reap_minutes, 1, 24 * 60, d.reap_minutes)),",
-		"reason: o.reason === 'manual' ? 'manual' : 'auto',",
+		"reason: o.reason === 'manual' || o.reason === 'room' ? o.reason : 'auto',",
 		"args: Array.isArray(o.args) ? o.args.filter((a): a is string => typeof a === 'string') : [],",
 		"const agent = p.agent === 'omp' ? 'omp' : (p.agent_session?.agent ?? p.agent ?? null);",
 	} {

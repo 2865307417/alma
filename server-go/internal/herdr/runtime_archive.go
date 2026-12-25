@@ -91,8 +91,8 @@ func (r *Runtime) ArchivePane(paneID string) (*jsonx.Object, error) {
 	return r.archivePane(paneID, "manual")
 }
 
-// archivePane is ArchivePane for a reason: "manual", or "auto" when Alma
-// archived a sleeping chat to free its terminal's pty (ptyroom.go).
+// archivePane is ArchivePane for a reason: "manual", or ArchivedForRoom when
+// Alma archived a sleeping chat to free its terminal (ptyroom.go).
 func (r *Runtime) archivePane(paneID, reason string) (*jsonx.Object, error) {
 	p := r.PaneSession(paneID)
 	if p == nil {
@@ -177,6 +177,9 @@ func (r *Runtime) archivePane(paneID, reason string) (*jsonx.Object, error) {
 		r.Archive.Remove(jsonx.ToString(entry.Val("id")))
 		return nil, err
 	}
+	// Off the sleeping list with its tab: left there, the chat read as open
+	// (openAsleep) and counted as a terminal held (limitAsleep).
+	r.Sleep.Remove(paneID)
 	r.Use.ForgetUse(paneID)
 	r.Hub.Kick()
 	r.ArchiveChanged()

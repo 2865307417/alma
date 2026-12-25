@@ -216,6 +216,12 @@ type Runtime struct {
 	restoreTried map[string]bool
 	restoring    bool
 
+	// pruneSleep's (runtime_sleep.go): when it last looked, and the sleeping
+	// chats whose tab it has seen.
+	pruneMu   sync.Mutex
+	prunedAt  float64
+	sleepSeen map[string]bool
+
 	o             RuntimeOptions
 	sharedDir     string
 	hasCore       bool
@@ -523,6 +529,11 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		After:       r.o.After,
 	})
 	r.Sweeper = r.newSleepSweep()
+	// What each snapshot forgets (NoteUse): sleeping chats whose tab is
+	// closed, when closed panes were written, archived chats open again.
+	r.Calls.Forgotten = r.keepLost
+	r.Use.PruneSleep, r.Use.PruneWritten = r.pruneSleep, r.Sources.Active.Prune
+	r.Use.Archive, r.Use.ArchiveChanged = r.Archive, r.ArchiveChanged
 	if r.CoreSource != nil && o.Session == "" {
 		// A new tab that finds no free pty archives sleeping chats for one.
 		r.CoreSource.SetOutOfPtys(func() int {

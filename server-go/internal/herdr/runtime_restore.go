@@ -81,20 +81,22 @@ func (r *Runtime) RestoreAutoArchived() int {
 func (r *Runtime) openAsleep(chat *jsonx.Object) error {
 	session := jsonx.ToString(chat.Val("session"))
 	// Open again already (by hand, or asleep in some tab): only the list
-	// entry goes.
+	// entry goes. A chat asleep in a tab that is gone isn't open.
 	open := false
+	panes := map[string]bool{}
 	for _, v := range asAnyList(ccGet(r.snapshot(), "panes")) {
 		p := objOf(v)
 		if p == nil || r.Calls.Router.remoteAddress(jsonx.ToString(p.Val("pane_id"))) != "" {
 			continue
 		}
+		panes[jsonx.ToString(p.Val("pane_id"))] = true
 		if s, ok := ccGet(p.Val("agent_session"), "value").(string); ok && s == session {
 			open = true
 			break
 		}
 	}
 	for _, e := range r.Sleep.List() {
-		if s, ok := ccGet(e.Val("agent_session"), "value").(string); ok && s == session {
+		if s, ok := ccGet(e.Val("agent_session"), "value").(string); ok && s == session && panes[jsonx.ToString(e.Val("pane_id"))] {
 			open = true
 			break
 		}

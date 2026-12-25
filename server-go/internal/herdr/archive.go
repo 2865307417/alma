@@ -97,6 +97,16 @@ func NewHerdrArchive(file string) *HerdrArchive {
 	return a
 }
 
+// ArchivedForRoom is the reason of a sleeping chat Alma archived to free its
+// terminal (ptyroom.go). It stays archived; one archived as "auto", by the
+// old idle sweep, opens again asleep (runtime_restore.go).
+const ArchivedForRoom = "room"
+
+// roomSince is 2026-12-21, when Alma began to archive for room. It called
+// that "auto" too at first, so each such chat was opened again within a
+// minute and archived again (Discord: Asty). The idle sweep was gone by then.
+const roomSince = 1_797_811_200_000
+
 func cleanArchivedChat(v any) *jsonx.Object {
 	o := objOf(v)
 	if o == nil {
@@ -118,9 +128,13 @@ func cleanArchivedChat(v any) *jsonx.Object {
 		}
 		return nil
 	}
+	at, _ := o.Val("archived_at").(float64)
 	reason := "auto"
-	if o.Val("reason") == "manual" {
-		reason = "manual"
+	switch v := o.Val("reason"); {
+	case v == "manual", v == ArchivedForRoom:
+		reason = v.(string)
+	case v == "auto" && at >= roomSince:
+		reason = ArchivedForRoom
 	}
 	args := []any{}
 	for _, a := range asAnyList(o.Val("args")) {

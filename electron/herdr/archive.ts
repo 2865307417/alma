@@ -21,11 +21,12 @@ export interface ArchivedChat {
     id: string;
     archived_at: number;
     /**
-     * 'manual': the user archived it; 'auto': the old idle sweep did, waiting
-     * to be opened again asleep; 'past': a session on disk for the
+     * 'manual': the user archived it; 'room': alma-server did, to free a
+     * sleeping chat's terminal (ptyroom.go), and it stays archived; 'auto':
+     * the old idle sweep did, waiting to be opened again asleep; 'past': a session on disk for the
      * workspace's folder that no tab holds (past-sessions.ts), never stored.
      */
-    reason: 'auto' | 'manual' | 'past';
+    reason: 'auto' | 'manual' | 'room' | 'past';
     workspace_id: string;
     workspace: string;
     /** The workspace's folder, to open it again if it is gone. */
@@ -168,7 +169,7 @@ export class HerdrArchive {
         return {
             id: str(o.id),
             archived_at: typeof o.archived_at === 'number' ? o.archived_at : 0,
-            reason: o.reason === 'manual' ? 'manual' : 'auto',
+            reason: o.reason === 'manual' || o.reason === 'room' ? o.reason : 'auto',
             workspace_id: str(o.workspace_id),
             workspace: str(o.workspace),
             folder: typeof o.folder === 'string' ? o.folder : null,

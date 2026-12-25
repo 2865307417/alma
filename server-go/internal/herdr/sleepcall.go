@@ -45,6 +45,8 @@ type SleepCalls struct {
 	// so the shell it is left with reads as sleep, not a crash (Discord:
 	// ylorn); nil: none.
 	Notice func(paneID string)
+	// Forgotten hears each chat PruneSleep took off the list; nil: nobody.
+	Forgotten func(entry *jsonx.Object)
 
 	mu           sync.Mutex
 	waking       map[string]*sleepRun
@@ -282,6 +284,14 @@ func (c *SleepCalls) callAwake(method string, params any, timeout time.Duration)
 // minutes (closed); ids is every pane the snapshot has.
 func (c *SleepCalls) PruneSleep(ids map[string]bool) {
 	now := c.now()
+	var forgotten []*jsonx.Object
+	defer func() {
+		if c.Forgotten != nil {
+			for _, e := range forgotten {
+				c.Forgotten(e)
+			}
+		}
+	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.sleepMissing == nil {
@@ -299,8 +309,17 @@ func (c *SleepCalls) PruneSleep(ids map[string]bool) {
 		} else if now-since > 5*60_000 {
 			c.Asleep.Remove(id)
 			delete(c.sleepMissing, id)
+			forgotten = append(forgotten, e)
 		}
 	}
+}
+
+// KeepAsleep starts PruneSleep's five minutes again for a sleeping chat
+// whose terminal is still to be opened again (sleeplost.go).
+func (c *SleepCalls) KeepAsleep(paneID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.sleepMissing, paneID)
 }
 
 // PaneLaunch is what it takes to open an agent's session again in the

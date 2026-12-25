@@ -192,10 +192,15 @@ func (w *SleepSweep) limitAsleep() {
 	if w.AsleepMax <= 0 {
 		return
 	}
+	open := map[string]bool{}
+	for _, v := range w.Calls.Router.currentPanes() {
+		id, _ := routeField(v, "pane_id").(string)
+		open[id] = true
+	}
 	n := 0
 	for _, e := range w.Calls.Asleep.List() {
 		id, _ := e.Val("pane_id").(string)
-		if jsonx.Truthy(e.Val("asleep")) && w.Calls.Router.remoteAddress(id) == "" {
+		if jsonx.Truthy(e.Val("asleep")) && open[id] && w.Calls.Router.remoteAddress(id) == "" {
 			n++
 		}
 	}

@@ -124,6 +124,13 @@ func (w *SleepSweep) reopenLost(panes []*jsonx.Object) int {
 		return ids[i] < ids[j]
 	})
 	if len(ids) > reopenPerTick {
+		// The others wait for a later tick, however long hundreds take.
+		for _, id := range ids[reopenPerTick:] {
+			if g := w.gone[id]; !g.failed {
+				g.since = now
+				c.KeepAsleep(id)
+			}
+		}
 		ids = ids[:reopenPerTick]
 	}
 	opened := 0

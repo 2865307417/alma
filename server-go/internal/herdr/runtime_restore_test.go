@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ type restoreRig struct {
 	mu    sync.Mutex
 	panes []string
 	next  int
+	at    atomic.Int64 // the runtime's clock, in ms
 }
 
 func (g *restoreRig) snap() *jsonx.Object {
@@ -41,6 +43,7 @@ func newRestoreRig(t *testing.T, archived string, panes ...string) *restoreRig {
 		t.Fatal(err)
 	}
 	g := &restoreRig{panes: panes, next: 10}
+	g.at.Store(1_800_000_000_000)
 	g.old = &rbOld{fakeBackend: &fakeBackend{socket: hereSock, sockets: []string{hereSock}, snap: func(*fakeBackend) (*jsonx.Object, error) { return g.snap(), nil }}}
 	g.old.answer = func(method string, params any) (any, error) {
 		if method != "tab.create" {
@@ -60,7 +63,7 @@ func newRestoreRig(t *testing.T, archived string, panes ...string) *restoreRig {
 		Old:             g.old,
 		NoCore:          true,
 		Hub:             HerdrHubOptions{Present: func(s string) bool { return s == hereSock }, Home: home, Clock: clock},
-		Now:             func() float64 { return 1_800_000_000_000 },
+		Now:             func() float64 { return float64(g.at.Load()) },
 		After:           timers.after,
 		Every:           timers.everyMs,
 		Getenv:          func(string) string { return "" },
@@ -96,7 +99,7 @@ func TestRuntimeRestoreAutoArchived(t *testing.T) {
 		archivedEntry("a1", "auto", "aaaaaaaa-0000-4000-8000-000000000001", "iOS 端同步 omp 运行状态", "herdr"),
 		// Only numbered by herdr: the new tab takes a new number.
 		archivedEntry("a2", "auto", "aaaaaaaa-0000-4000-8000-000000000002", "彻底根修终端无光标问题", "9"),
-		// Reopened by hand since: only its list entry goes.
+		// Reopened by hand since: its list entry went with the first snapshot.
 		archivedEntry("a3", "auto", open, "already open", ""),
 		archivedEntry("m1", "manual", "bbbbbbbb-0000-4000-8000-000000000001", "archived by hand", ""),
 	}, ",")+`]}`,
@@ -111,7 +114,7 @@ func TestRuntimeRestoreAutoArchived(t *testing.T) {
 	defer leave()
 	before := len(g.old.calls())
 
-	if n := r.RestoreAutoArchived(); n != 3 {
+	if n := r.RestoreAutoArchived(); n != 2 {
 		t.Fatal(n)
 	}
 	calls := g.old.calls()[before:]
