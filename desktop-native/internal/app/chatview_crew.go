@@ -982,7 +982,12 @@ func (a *App) cvCrewPillRight() float32 {
 // meta (Discord: saber_er_48191).
 func (a *App) titleCornerRight(bare float32) float32 {
 	if gwmBareCorner() {
-		return bare
+		if a.gwmRetroName(gwmDarkNow(a)) == "" {
+			return bare
+		}
+		// A retro theme's cluster is there on macOS too: it lay over the
+		// strip's last tools.
+		return max(bare, gwmRetroControlsRoom+4-a.pc.rightNow)
 	}
 	return max(bare, 116-a.pc.rightNow)
 }
