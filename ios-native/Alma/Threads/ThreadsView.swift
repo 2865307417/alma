@@ -1034,6 +1034,7 @@ struct ThreadsView: View {
                 .computerCover(item: $tabDesktop) { desktop in
                     ComputerSheet(live: desktop) { tabDesktop = nil }
                 }
+                .cut()
             } else if split {
                 NavigationSplitView(columnVisibility: columnsShown) {
                     Group {
@@ -1083,6 +1084,7 @@ struct ThreadsView: View {
                 // The list stays beside the page, in portrait too, instead
                 // of a panel over it.
                 .navigationSplitViewStyle(.balanced)
+                .cut()
             } else {
                 // A phone: Alma's stack and herdr's, each its own tab. The
                 // bar shows over the lists only: Alma's conversation and
@@ -1112,6 +1114,7 @@ struct ThreadsView: View {
                 .computerCover(item: $tabDesktop) { desktop in
                     ComputerSheet(live: desktop) { tabDesktop = nil }
                 }
+                .cut()
             }
         }
         .tint(Theme.accent)
@@ -1126,6 +1129,7 @@ struct ThreadsView: View {
         .onAppear { app.devPhoneTabs = phoneTabs }
         #endif
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .cut()
         // A notification or a menu opens its page while the list is showing.
         // On a Duo the list can be off screen (an opened-out Duo held
         // upright hides it), and its own watch for these isn't running.
@@ -1166,6 +1170,7 @@ struct ThreadsView: View {
         // Alma only: back to her side. Only once the computer has said so:
         // an agent's page asked for at launch (its notification) waits for
         // the answer on herdr's side (PM-423).
+        .cut()
         .task(id: [shown, shownLive]) {
             if shownLive == .alma, sidebarLike, phoneSide == .herdr { phoneSide = .alma }
             guard herdrOnly else { return }
@@ -1573,9 +1578,9 @@ struct ThreadsView: View {
         ScrollViewReader { proxy in
             Group {
                 if usesSplit {
-                    List(selection: selection) { rows }
+                    List(selection: selection) { rows }.cut()
                 } else {
-                    List { rows }
+                    List { rows }.cut()
                 }
             }
             // Let go with the search field part way under: it settles.
@@ -1611,7 +1616,7 @@ struct ThreadsView: View {
     }
 
     private var threadList: some View {
-        almaListBody
+        almaListBody.cut()
         // In an iPad's sidebar the system's glass panel is the background.
         .background {
             if !split {
@@ -1664,6 +1669,7 @@ struct ThreadsView: View {
         .onChange(of: path.isEmpty) { _, empty in
             if !empty, !usesSplit { forgetRevealed() } else if empty { listUncovered() }
         }
+        .cut()
         .modifier(ListSearch(query: $query, openPage: path.last, on: !bottomBar && !sidebarLike, focusRequest: searchFocus,
                              fadeColor: split && !Self.folds ? nil : (Self.folds && split ? Theme.Surface.grouped : bandFill)))
         // A sidebar's bar has no room for the title beside its buttons,
@@ -1681,6 +1687,7 @@ struct ThreadsView: View {
             MacSwitcherItems { addingMac = true }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .cut()
         .toolbar {
             // With no chat open the gear menu's tools are on the empty page
             // (emptyPageTools), and the split view's own sidebar button stays.
@@ -1802,6 +1809,7 @@ struct ThreadsView: View {
                 ToolbarItem(placement: .topBarTrailing) { composeMenu }
             }
         }
+        .cut()
         // Over Alma's home the header is the page's own (listHeader): the
         // bar's items, moved by iOS in a layer of their own, came in half a
         // beat behind the page on every swipe.
@@ -1834,6 +1842,7 @@ struct ThreadsView: View {
                 .padding(.bottom, 8)
             }
         }
+        .cut()
         .onAppear(perform: devPick)
         .task(id: toast?.id) {
             guard toast != nil else { return }
@@ -1852,6 +1861,7 @@ struct ThreadsView: View {
         // is gone with it, and the toggle is the only way back.
         .toolbar(removing: narrowBar && columns != .detailOnly && !toolsBeside ? .sidebarToggle : nil)
         .background(RailProbe(rail: $rail))
+        .cut()
         .topBand {
             // Chrome above the list: the layout switch, and while
             // refreshing, the spinner in the room it opens up. Pulling
@@ -2844,8 +2854,11 @@ extension ThreadsView {
             bottom: 0,
             trailing: baseInsets.trailing
         )
+        // Every closure below keeps what it names, and naming this page keeps
+        // a copy of all of it: once a row, not once a button (postmortem/523).
+        let page = Kept(self)
         return ThreadListCell(key: key) {
-            rowContent(t, showProject: showProject, probe: probe, inCard: inCard, showSeparator: showSeparator, laterUntil: laterUntil, unread: unread, waiting: waiting, kids: kids)
+            page.it.rowContent(t, page: page, showProject: showProject, probe: probe, inCard: inCard, showSeparator: showSeparator, laterUntil: laterUntil, unread: unread, waiting: waiting, kids: kids)
         }
         .equatable()
         .listRowInsets(insets)
@@ -2853,16 +2866,16 @@ extension ThreadsView {
         // the trailing gutter (especially into an iPhone Duo's right rail).
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) { delete(t) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { page.it.delete(t) } label: { Label("Delete", systemImage: "trash") }
             if !key.later {
                 Button {
                     Haptics.selection()
-                    snoozing = t
+                    page.it.snoozing = t
                 } label: { Label("Later", systemImage: "clock") }
                 .tint(Theme.Swipe.neutral)
             } else {
                 Button {
-                    setLater(t, nil)
+                    page.it.setLater(t, nil)
                 } label: { Label("Back to List", systemImage: "arrow.uturn.backward") }
                 .tint(Theme.Swipe.neutral)
             }
@@ -2871,13 +2884,13 @@ extension ThreadsView {
             if unread {
                 Button {
                     Haptics.selection()
-                    withAnimation(Motion.snappy) { app.markReplySeen(t.id) }
+                    withAnimation(Motion.snappy) { page.it.app.markReplySeen(t.id) }
                 } label: { Label("Mark as Read", systemImage: "checkmark.message") }
                 .tint(Theme.Swipe.neutral)
             }
             Button {
                 Haptics.selection()
-                Task { await app.toggleFavorite(t) }
+                Task { await page.it.app.toggleFavorite(t) }
             } label: { Label(app.isFavorited(t) ? "Unfavorite" : "Favorite", systemImage: app.isFavorited(t) ? "star.slash" : "star") }
             .tint(Theme.Swipe.pin)
         }
@@ -2887,19 +2900,19 @@ extension ThreadsView {
     }
 
     @ViewBuilder
-    private func rowContent(_ t: ChatThread, showProject: Bool, probe: Bool, inCard: Bool, showSeparator: Bool, laterUntil: Date?, unread: Bool, waiting: ThreadWaitingKind?, kids: Int = 0) -> some View {
+    private func rowContent(_ t: ChatThread, page: Kept<ThreadsView>, showProject: Bool, probe: Bool, inCard: Bool, showSeparator: Bool, laterUntil: Date?, unread: Bool, waiting: ThreadWaitingKind?, kids: Int = 0) -> some View {
         let rowWaiting = waiting ?? app.waitingKind(for: t.id)
         pickOrLink(t.id) {
             HStack(spacing: 8) {
                 ThreadRow(thread: t, project: showProject ? app.workspace(for: t)?.displayName : nil, favoritePending: app.pendingFavorites[t.id], laterUntil: laterUntil, unread: unread, drafts: true, working: app.isThreadWorking(t), waiting: rowWaiting)
                 if kids > 0 && picking == nil {
                     LeadFoldToggle(kids: kids, folded: leadFolded(t.id)) {
-                        withAnimation(Motion.snappy) { leadFlips[t.id] = !leadFolded(t.id) }
+                        withAnimation(Motion.snappy) { page.it.leadFlips[t.id] = !page.it.leadFolded(t.id) }
                     }
                 }
             }
             .padding(.vertical, 10)
-            .pullProbe(probe && !topProbed, scroll: searchCollapse) { pulled(to: $0) }
+            .pullProbe(probe && !topProbed, scroll: searchCollapse) { page.it.pulled(to: $0) }
         }
         .overlay(alignment: .top) {
             if showSeparator {
@@ -2909,18 +2922,18 @@ extension ThreadsView {
             }
         }
         .contextMenu {
-            Button { rename.begin(t.id, title: t.title) } label: { Label("Rename", systemImage: "pencil") }
+            Button { page.it.rename.begin(t.id, title: t.title) } label: { Label("Rename", systemImage: "pencil") }
                 .disabled(!app.status.isOnline)
             if unread {
-                Button { withAnimation(Motion.snappy) { app.markReplySeen(t.id) } } label: { Label("Mark as Read", systemImage: "checkmark.message") }
+                Button { withAnimation(Motion.snappy) { page.it.app.markReplySeen(t.id) } } label: { Label("Mark as Read", systemImage: "checkmark.message") }
             }
-            Button { copyReference(t) } label: { Label("Copy Reference", systemImage: "at") }
+            Button { page.it.copyReference(t) } label: { Label("Copy Reference", systemImage: "at") }
             if layout == .gtd {
                 Menu {
                     ForEach(ThreadGrouping.gtdStatuses, id: \.id) { st in
                         Button {
                             Haptics.selection()
-                            Task { await app.setThreadStatus(t.id, to: st.id) }
+                            Task { await page.it.app.setThreadStatus(t.id, to: st.id) }
                         } label: {
                             if t.gtdStatus == st.id {
                                 Label(st.title, systemImage: "checkmark")
@@ -2935,22 +2948,22 @@ extension ThreadsView {
                 }
                 .disabled(!app.status.isOnline)
             } else if t.isArchived {
-                Button { Task { await app.unarchiveThread(t.id) } } label: { Label("Unarchive", systemImage: "tray") }
+                Button { Task { await page.it.app.unarchiveThread(t.id) } } label: { Label("Unarchive", systemImage: "tray") }
                     .disabled(!app.status.isOnline)
             } else if !t.isGenerating && !app.hasActiveSubagent(t.id) {
-                Button { Task { await app.archiveThread(t.id) } } label: { Label("Archive", systemImage: "archivebox") }
+                Button { Task { await page.it.app.archiveThread(t.id) } } label: { Label("Archive", systemImage: "archivebox") }
                     .disabled(!app.status.isOnline)
             }
-            Button { Task { await app.toggleFavorite(t) } } label: {
+            Button { Task { await page.it.app.toggleFavorite(t) } } label: {
                 Label(app.isFavorited(t) ? "Unfavorite" : "Favorite", systemImage: app.isFavorited(t) ? "star.slash" : "star")
             }
             if picking == nil {
                 Button {
                     Haptics.selection()
-                    withAnimation(Motion.snappy) { picking = [t.id] }
+                    withAnimation(Motion.snappy) { page.it.picking = [t.id] }
                 } label: { Label("Select", systemImage: "checkmark.circle") }
             }
-            Button(role: .destructive) { delete(t) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { page.it.delete(t) } label: { Label("Delete", systemImage: "trash") }
         }
     }
 

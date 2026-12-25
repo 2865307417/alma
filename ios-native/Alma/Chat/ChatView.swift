@@ -793,7 +793,7 @@ struct ChatView: View {
     }
 
     private var chatContent: some View {
-        chatScrollLayer
+        chatScrollLayer.cut()
         .overlay {
             if showsScreenPIP {
                 ScreenPIP(live: model.workspace.screen) {
@@ -835,6 +835,7 @@ struct ChatView: View {
         .onChange(of: agentInBrowser) { _, now in
             if now, !browserPIPArmed { withAnimation(Motion.snappy) { browserPIPArmed = true } }
         }
+        .cut()
         .leadLinks(lead, context: leadContext, allowsLeadMode: true, sheetShown: $leadShown)
         .leadHandOff(context: leadContext, isPresented: $handOffShown)
         .sheet(isPresented: $scheduleShown) {
@@ -845,6 +846,7 @@ struct ChatView: View {
             })
         }
         .legion(legion, context: personalChat ? nil : LegionContext.alma(model.threadId), sheetShown: $legionShown)
+        .cut()
         .bottomBand(page: Theme.Personal.page) {
             VStack(spacing: 8) {
                 // The squad this chat is in, over the composer; it says
@@ -901,6 +903,7 @@ struct ChatView: View {
             .overlay(alignment: .topTrailing) { toEndButton(inBand: true) }
             .overlay(alignment: .topLeading) { statusRow(inBand: true) }
         }
+        .cut()
         .overlay { ChristmasSnow(model: model) }
         // A send's words fly from the composer to their bubble, over both.
         .overlay {
@@ -934,7 +937,7 @@ struct ChatView: View {
     }
 
     private var chatBody: some View {
-        chatContent
+        chatContent.cut()
         .environment(lightbox)
         .onAppear { [model] in
             lightbox.gallery = {
@@ -956,6 +959,7 @@ struct ChatView: View {
         // Alma's own conversation shows her, not a title.
         .navigationTitle(personalChat ? "" : ChatThread.displayTitle(model.title))
         .navigationBarTitleDisplayMode(.inline)
+        .cut()
         .toolbar {
             if !headerInPage {
                 // ChatGPT-style: the title is the model switch. Alma's own
@@ -1014,6 +1018,7 @@ struct ChatView: View {
                 }
             }
         }
+        .cut()
         .toolbar(headerInPage ? .hidden : .automatic, for: .navigationBar)
         // …and a hidden bar takes the edge swipe back with it: keep it.
         .background { if headerInPage { EdgeSwipeBack().frame(width: 0, height: 0) } }
@@ -1027,6 +1032,7 @@ struct ChatView: View {
                 }
             }
         }
+        .cut()
         .sheet(isPresented: $showModelPicker) { ModelPickerView(threadId: model.thread?.id, threadModel: model.thread?.model, threadEffort: model.thread?.reasoningEffort, threadFast: model.thread?.fastMode) }
         .renameThreadSheet($rename)
         .sheet(isPresented: $showSubagents) { SubagentListSheet(threadId: model.threadId).environment(model) }
@@ -1037,6 +1043,7 @@ struct ChatView: View {
             model.workspace.bind(workspaceId: workspaceId)
             await model.workspace.loadChanges()
         }
+        .cut()
         .onChange(of: model.workspace.openRequest) { _, req in
             if req != nil, !showWorkspace { showWorkspace = true }
         }
@@ -1081,6 +1088,7 @@ struct ChatView: View {
             }
         }
         // A reply the Mac posts whole after the turn (or with none running).
+        .cut()
         .onChange(of: model.tail.lastId) { _, _ in
             if !model.isGenerating { readSpokenReply() }
         }

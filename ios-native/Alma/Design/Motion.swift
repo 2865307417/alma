@@ -170,6 +170,14 @@ extension View {
         }
     }
 
+    /// Ends a long chain of modifiers. Swift makes a type for every step of
+    /// a chain the first time it runs, each naming all the steps before it,
+    /// so the time grows with the square of the length: the chat list's one
+    /// chain held a cold launch up by over a tenth of a second (PM-523).
+    /// For whole pages only: around a list's rows it would hide them from
+    /// the list, which then builds every one.
+    func cut() -> AnyView { AnyView(self) }
+
     /// A band pinned over the top of a scroll view. On iOS 26 it is a bar:
     /// the scroll edge effect runs under it the way it does under the
     /// toolbar, so rows blur out behind it instead of showing through.
@@ -658,4 +666,11 @@ extension View {
     func copySweep(triggeredAt: Date?, padY: CGFloat = 10, linePitch: CGFloat = 20) -> some View {
         modifier(CopySweepOverlay(triggeredAt: triggeredAt, padY: padY, linePitch: linePitch))
     }
+}
+
+/// A value held by reference. A closure that uses a view keeps a copy of
+/// every property it has; one that uses this keeps one reference.
+final class Kept<Value> {
+    let it: Value
+    init(_ it: Value) { self.it = it }
 }

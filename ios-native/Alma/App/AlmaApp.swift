@@ -11,6 +11,7 @@ struct AlmaApp: App {
     init() {
         // First: this launch is counted before anything else can hang it.
         _ = LaunchGuard.shared
+        FirstUse.early()
         AppPresence.observeLifecycle(
             background: UIApplication.didEnterBackgroundNotification,
             foreground: [UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification]

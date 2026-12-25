@@ -782,7 +782,7 @@ struct ComposerView: View {
     }
 
     private var composerWithPickers: some View {
-        composerAnimatedContent
+        composerAnimatedContent.cut()
         .onChange(of: text) { _, new in
             if let sent = justSent {
                 switch sent.judge(new) {
@@ -815,6 +815,7 @@ struct ComposerView: View {
         }
         .background { if #unavailable(iOS 26) { Rectangle().fill(Theme.Personal.page).ignoresSafeArea() } }
         .onDrop(of: [.image, .fileURL, .item], isTargeted: $dropTargeted, perform: accept)
+        .cut()
         .sheet(isPresented: $showModelPicker) {
             ModelPickerView(threadId: model.thread?.id, threadModel: model.thread?.model, threadEffort: model.thread?.reasoningEffort, threadFast: model.thread?.fastMode)
         }
@@ -837,6 +838,7 @@ struct ComposerView: View {
         .computerCover(item: $desktop) { live in
             ComputerSheet(live: live) { desktop = nil }
         }
+        .cut()
         .alert("Couldn't attach", isPresented: Binding(get: { attachError != nil }, set: { if !$0 { attachError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(attachError ?? "") }
@@ -853,7 +855,7 @@ struct ComposerView: View {
     }
 
     private var composerStateObservers: some View {
-        composerWithPickers
+        composerWithPickers.cut()
         .onChange(of: model.editing) { _, editing in
             // Entering edit mode moves the message into the field.
             if let editing {
@@ -895,6 +897,7 @@ struct ComposerView: View {
             model.composerMicShown = now
         }
         .onChange(of: hold != nil, initial: true) { _, now in model.composerMicHeld = now }
+        .cut()
         .onChange(of: model.isGenerating) { was, now in
             stopGuard.generationChanged(wasGenerating: was, isGenerating: now)
             stopGuardTimer?.cancel()
@@ -963,7 +966,7 @@ struct ComposerView: View {
     #endif
 
     var body: some View {
-        composerStateObservers
+        composerStateObservers.cut()
         // A shortcut opened Alma's conversation: listen, or send its words.
         .onAppear { takeIntent() }
         .onChange(of: app.composerIntent) { _, _ in takeIntent() }
