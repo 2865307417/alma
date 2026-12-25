@@ -432,6 +432,7 @@
         "compose": "作成",
         "aiAvatarLabel": "A",
         "aiThinking": "考え中...",
+        "waitContext": "コンテキスト約 {{tokens}} トークン",
         "retry": {
             "upstreamError": "上流エラー",
             "statusCountdown": "上流エラー ({{code}}) · {{seconds}}秒後に再試行 ({{attempt}}/{{max}})…",

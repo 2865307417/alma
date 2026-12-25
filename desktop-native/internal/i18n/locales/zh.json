@@ -432,6 +432,7 @@
         "compose": "撰写",
         "aiAvatarLabel": "A",
         "aiThinking": "思考中...",
+        "waitContext": "上下文约 {{tokens}} tokens",
         "retry": {
             "upstreamError": "上游请求失败",
             "statusCountdown": "上游返回 {{code}}，{{seconds}} 秒后重试（第 {{attempt}}/{{max}} 次）…",

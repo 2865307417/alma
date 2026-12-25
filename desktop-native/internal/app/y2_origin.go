@@ -78,6 +78,8 @@ type y2State struct {
 	memStage, memMsg     string
 
 	retrying string // retryingMessageId (y2_retry.go)
+
+	waitAsked time.Time // the turn (its start) y2WaitNote asked the context size for
 }
 
 type y2CompactionInfo struct {
@@ -287,7 +289,55 @@ func (a *App) y2TypingFooter(c *ui.Context, p *theme.Palette, ts *threadState, m
 		if info != nil {
 			a.y2CompactedChip(c, p, info)
 		}
+		if waiting && kind == y2OrbThinking && !isRetryNotice && info == nil {
+			a.y2WaitNote(c, p, ts.id)
+		}
 	})
+}
+
+// y2WaitQuiet is how long a turn may be silent before the line says more
+// than "Thinking...": most answers have started by then, and theirs stays
+// as short as it was.
+const y2WaitQuiet = 10 * time.Second
+
+// y2WaitText is what follows "Thinking..." once a turn has been silent for
+// y2WaitQuiet: how long it has been, and how much the model has to read. A
+// model on this computer can take minutes to read a long prompt and says
+// nothing while it does (Ollama reports no progress), and a line that never
+// changed looked dead (X: @ho_bevan). Empty before that.
+func y2WaitText(waited time.Duration, u *api.ContextUsage) string {
+	if waited < y2WaitQuiet {
+		return ""
+	}
+	s := fmtElapsed(int64(waited / time.Second))
+	if u != nil && u.TotalTokens > 0 {
+		s += " · " + i18n.T("chat.waitContext", "~{{tokens}} tokens of context", "tokens", fmtTokens(u.TotalTokens))
+	}
+	return s
+}
+
+// y2WaitNote is y2WaitText on the typing row, ticking each second. The start
+// is the hover card's (ux50Since): a turn whose start this window didn't see
+// has no clock rather than a wrong one.
+func (a *App) y2WaitNote(c *ui.Context, p *theme.Palette, id string) {
+	since, ok := ux50Since[id]
+	if !ok {
+		return
+	}
+	waited := max(0, time.Since(since))
+	if waited < y2WaitQuiet {
+		c.After(y2WaitQuiet - waited)
+		return
+	}
+	if id == a.current && !a.y2.waitAsked.Equal(since) {
+		// The size kept is from before this message, and a new chat has none
+		// until its first turn is over.
+		a.y2.waitAsked = since
+		a.fetchContextUsage(id, a.pickModel())
+	}
+	c.After(time.Second - waited%time.Second)
+	ui.Text(c.Key("y2-typing-wait"), y2WaitText(waited, a.ctxUsage[id])).FontSize(textXs).LineHeight(lhSm).
+		FontFeatures("tnum").TextColor(p.MutedForeground.Alpha(0.7)).MaxLines(1).Ellipsis("…").Shrink(1).MinWidth(0)
 }
 
 // y2CompactedChip is the "N messages compacted" chip with its tooltip

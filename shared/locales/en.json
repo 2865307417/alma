@@ -433,6 +433,7 @@
         "compose": "Compose",
         "aiAvatarLabel": "A",
         "aiThinking": "Thinking...",
+        "waitContext": "~{{tokens}} tokens of context",
         "retry": {
             "upstreamError": "Upstream error",
             "statusCountdown": "Upstream error ({{code}}) · retrying in {{seconds}}s ({{attempt}}/{{max}})…",

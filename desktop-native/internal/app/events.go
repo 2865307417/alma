@@ -706,6 +706,7 @@ func (a *App) sendTo(threadID, text string) {
 			a.generating = map[string]bool{}
 		}
 		a.generating[threadID] = true
+		ux50Since[threadID] = time.Now() // the server's echo finds it generating already
 		ts.lastStreamAt = time.Now()
 	}
 	go func() {
@@ -717,6 +718,7 @@ func (a *App) sendTo(threadID, text string) {
 				a.removeMessages(ts, []string{oid}, "rollback")
 				if !generating {
 					delete(a.generating, threadID)
+					delete(ux50Since, threadID)
 				}
 				// Graceful degradation: never drop the user's words on a blip.
 				if threadID != "" && strings.TrimSpace(a.draft[threadID]) == "" {

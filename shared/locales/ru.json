@@ -433,6 +433,7 @@
         "compose": "Написать",
         "aiAvatarLabel": "A",
         "aiThinking": "Думает…",
+        "waitContext": "контекст ~{{tokens}} токенов",
         "retry": {
             "upstreamError": "Ошибка сервера",
             "statusCountdown": "Ошибка сервера ({{code}}) · повтор через {{seconds}}с ({{attempt}}/{{max}})…",
