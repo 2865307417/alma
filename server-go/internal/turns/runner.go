@@ -1639,6 +1639,7 @@ func (t *turn) stream() (*nodebridge.TurnOutcome, *nodebridge.TurnError) {
 		current = dropHollowAssistantModelMessages(stripUnpersistedResponseItemIDs(current, statelessKeys))
 		iterCtx, iterCancel := context.WithCancel(t.ctx)
 		wd := newWatchdog(p, iterCancel, t.userWait())
+		iterCtx = providers.WithLocalModelNotice(iterCtx, wd.localModel)
 		t.mu.Lock()
 		t.wd = wd
 		t.mu.Unlock()

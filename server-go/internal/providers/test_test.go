@@ -177,6 +177,10 @@ func TestStreamerFetchFuncRetries(t *testing.T) {
 	r := newRig(t)
 	n := 0
 	r.up.handle = func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet { // what kind of model server is this?
+			w.WriteHeader(404)
+			return
+		}
 		io.ReadAll(req.Body)
 		n++
 		w.WriteHeader(503)

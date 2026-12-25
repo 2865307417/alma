@@ -28,6 +28,10 @@ func upstream(t *testing.T, answer func(path, body string) (ctype, out string, s
 	t.Helper()
 	s := &seen{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // what kind of model server is this?
+			w.WriteHeader(404)
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		*s = seen{r.URL.Path, string(b), r.Header.Get("User-Agent"), r.Header.Get("Authorization"), r.Header.Get("X-Api-Key"), r.Header.Get("Anthropic-Beta"), r.Header.Get("X-Custom"), r.Header.Get("X-Session-Id")}
 		ct, out, st := answer(r.URL.Path, string(b))
@@ -261,6 +265,10 @@ func TestErrorsAreErrors(t *testing.T) {
 func TestSessionHeaderWire(t *testing.T) {
 	var sid []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // what kind of model server is this?
+			w.WriteHeader(404)
+			return
+		}
 		sid = append(sid, r.Header.Get("X-Session-Id"))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, chatOK)

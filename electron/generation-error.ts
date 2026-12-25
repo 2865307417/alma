@@ -280,6 +280,7 @@ export function isTokenLimitError(error: unknown): boolean {
         'maximum context length',
         'max_context_length',
         'exceeds the context window',
+        'exceeds the available context', // llama.cpp and Ollama
         'context window',
         'token limit',
         'tokens exceed',

@@ -175,7 +175,7 @@ func (s *Streamer) plan(ctx context.Context, plain bool, req StreamRequest) (*st
 		if req.LLM {
 			p.retries = 0
 			if timeoutMs == nil {
-				t := set.LLMTimeoutMs
+				t := localHeaderLimit(ctx, set.LLMTimeoutMs)
 				timeoutMs = &t
 			}
 		}
@@ -446,7 +446,7 @@ func (e *errUnportedSDKFetch) Unwrap() error { return ErrUnportedFetch }
 // URL, header or proxy setting) fails before anything leaves with an
 // error matching ErrUnportedFetch.
 func (s *Streamer) FetchFunc() func(*http.Request) (*http.Response, error) {
-	return WithMultiKeyRotation(func(req *http.Request) (*http.Response, error) { // G399
+	return WithMultiKeyRotation(LocalModelFetch(func(req *http.Request) (*http.Response, error) { // G399
 		if req.Method != http.MethodPost {
 			return nil, &errUnportedSDKFetch{errors.New("method " + req.Method)}
 		}
@@ -484,5 +484,5 @@ func (s *Streamer) FetchFunc() func(*http.Request) (*http.Response, error) {
 			Body:       res.Body,
 			Request:    req,
 		}, nil
-	})
+	}))
 }

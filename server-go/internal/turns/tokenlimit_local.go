@@ -98,6 +98,7 @@ var tokenLimitPatterns = []string{
 	"maximum context length",
 	"max_context_length",
 	"exceeds the context window",
+	"exceeds the available context",
 	"context window",
 	"token limit",
 	"tokens exceed",

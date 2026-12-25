@@ -58,6 +58,7 @@ func TestStreamRejection(t *testing.T) {
 		{"This model's maximum context length is 8192 tokens. However, you requested 12,345 tokens", 12345},
 		{"input 1,101,392 tokens exceeds the context window", 1101392},
 		{"Your input exceeds the context window of this model (200000)", 200000},
+		{"request (17545 tokens) exceeds the available context size (4096 tokens), try increasing it", 17545},
 		{"context window exceeded", 0},
 		{"rate limited: 50000 tokens > 40000", 0},
 		{"Prompt Is Too Long: 999 tokens > 1", 0},

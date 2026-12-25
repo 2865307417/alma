@@ -25,6 +25,7 @@ func TestG281TokenLimitNarrow(t *testing.T) {
 		{&nodebridge.TurnError{Message: "Prompt exceeds max length · HTTP 400 · 1261", StatusCode: 400}, true},
 		{&nodebridge.TurnError{Message: "Bad Request", StatusCode: 400, ResponseBody: `{"error":{"code":"1261","message":"Prompt exceeds max length"}}`}, true},
 		{&nodebridge.TurnError{Message: "request exceeds the maximum context length"}, true},
+		{&nodebridge.TurnError{Message: "request (17545 tokens) exceeds the available context size (4096 tokens), try increasing it", StatusCode: 400}, true},
 		{&nodebridge.TurnError{Message: "invalid api key", StatusCode: 401}, false},
 		// Only the error's own text: the original error is not read.
 		{&nodebridge.TurnError{Message: "boom", OriginalError: &nodebridge.TurnError{Message: "token limit"}}, false},

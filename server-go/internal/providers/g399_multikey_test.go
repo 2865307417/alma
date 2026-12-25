@@ -239,6 +239,10 @@ func TestG399LLMFetchRotates(t *testing.T) {
 	freshKeyHits(t)
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // what kind of model server is this?
+			w.WriteHeader(404)
+			return
+		}
 		b, _ := io.ReadAll(r.Body)
 		seen = append(seen, r.Header.Get("Authorization")+" "+string(b))
 		if r.Header.Get("Authorization") != "Bearer sk-b" {

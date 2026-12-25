@@ -60,6 +60,10 @@ describe('parseRejectedTokens', () => {
     it('reads other shapes', () => {
         expect(parseRejectedTokens('prompt is too long: 210000 tokens > 200000 maximum')).toBe(210_000);
         expect(parseRejectedTokens('requested 350,000 tokens')).toBe(350_000);
+        // llama.cpp and Ollama
+        const local = 'request (17545 tokens) exceeds the available context size (4096 tokens), try increasing it';
+        expect(parseRejectedTokens(local)).toBe(17_545);
+        expect(isContextWindowError(local)).toBe(true);
     });
 
     it('returns null rather than a guess', () => {

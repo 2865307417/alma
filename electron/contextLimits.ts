@@ -139,6 +139,7 @@ export function isContextWindowError(message: string): boolean {
     const m = (message || '').toLowerCase();
     return (
         m.includes('exceeds the context window') ||
+        m.includes('exceeds the available context') || // llama.cpp and Ollama
         m.includes('context window') ||
         m.includes('context_length_exceeded') ||
         m.includes('maximum context length') ||
@@ -161,7 +162,7 @@ export function parseRejectedTokens(message: string): number | null {
     const text = message || '';
     const patterns = [
         /input\s+([\d,]{4,})\s+tokens/i,
-        /([\d,]{4,})\s+tokens?\s*(?:>|exceeds|exceed)/i,
+        /([\d,]{4,})\s+tokens?\)?\s*(?:>|exceeds|exceed)/i,
         /(?:requested|resulted in)\s+([\d,]{4,})\s+tokens/i,
         /your input[^.]*?([\d,]{5,})/i,
         /(?:上下文约|约)\s*([\d,]{4,})\s*tokens?/i,

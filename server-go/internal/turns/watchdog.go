@@ -173,6 +173,25 @@ func (w *watchdog) fireKeepalive(epoch uint64, ms float64) {
 	w.cancel()
 }
 
+// localModelIdleMs is a local model server's silence limit in place of the
+// automatic one: it reads the whole prompt before its first word, minutes on
+// an ordinary computer (X: @FreedomAIG).
+const localModelIdleMs = 3_600_000
+
+// localModel notes that the step's request goes to a model server on the
+// user's own computer or network. A limit the user set themselves holds
+// (chattyMs is nil exactly then: turnprep's BuildStream).
+func (w *watchdog) localModel() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.chattyMs == nil || w.streamMs <= 0 || w.streamMs >= localModelIdleMs {
+		return
+	}
+	w.streamMs, w.chattyMs = localModelIdleMs, nil
+	w.stopKeepaliveLocked()
+	w.resetLocked()
+}
+
 func (w *watchdog) setInTool(v bool) {
 	w.mu.Lock()
 	w.inTool = v

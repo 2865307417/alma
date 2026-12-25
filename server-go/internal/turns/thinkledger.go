@@ -187,7 +187,7 @@ func ServeThinkingLedger(w http.ResponseWriter, r *http.Request) {
 // isContextWindowError is contextLimits.ts isContextWindowError.
 func isContextWindowError(message string) bool {
 	m := jsToLowerASCII(message)
-	for _, s := range []string{"exceeds the context window", "context window", "context_length_exceeded",
+	for _, s := range []string{"exceeds the context window", "exceeds the available context", "context window", "context_length_exceeded",
 		"maximum context length", "too many tokens", "prompt is too long", "exceeds the model",
 		"已超过该模型", "超过上下文", "上下文超限"} {
 		if strings.Contains(m, s) {
@@ -213,7 +213,7 @@ var rejectedTokenPatterns = func() []*regexp.Regexp {
 	const ws = `[\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`
 	return []*regexp.Regexp{
 		regexp.MustCompile(`(?i)input` + ws + `+([\d,]{4,})` + ws + `+tokens`),
-		regexp.MustCompile(`(?i)([\d,]{4,})` + ws + `+tokens?` + ws + `*(?:>|exceeds|exceed)`),
+		regexp.MustCompile(`(?i)([\d,]{4,})` + ws + `+tokens?\)?` + ws + `*(?:>|exceeds|exceed)`),
 		regexp.MustCompile(`(?i)(?:requested|resulted in)` + ws + `+([\d,]{4,})` + ws + `+tokens`),
 		regexp.MustCompile(`(?i)your input[^.]*?([\d,]{5,})`),
 		regexp.MustCompile(`(?i)(?:上下文约|约)` + ws + `*([\d,]{4,})` + ws + `*tokens?`),

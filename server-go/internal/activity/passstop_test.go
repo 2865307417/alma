@@ -42,7 +42,7 @@ func TestAnalyzerPassStopsAtFailure(t *testing.T) {
 		t.Fatalf("s1 %s/%d s2 %s/%d, want one failed/1 and one pending", s1, a1, s2, a2)
 	}
 	// One call: the SDK's own retry (maxRetries 1) and no transport ones.
-	if n := len(f.llm.Requests()); n != 2 {
+	if n := len(f.llm.RequestsOf(mockllm.KindChat)); n != 2 {
 		t.Fatalf("%d model requests, want 2", n)
 	}
 }
