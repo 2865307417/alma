@@ -169,6 +169,7 @@ func (s *Service) Register(r *router.Registry) {
 	}
 	if s.Transcript != nil {
 		r.Handle(http.MethodGet, "/api/herdr/chat", Group, false, s.chatPage)
+		r.Handle(http.MethodGet, "/api/herdr/chat/context", Group, false, s.chatContext) // chat_context.go
 		r.Handle(http.MethodGet, "/api/herdr/subagent", Group, false, s.subagentPage)
 		r.Handle(http.MethodGet, "/api/herdr/sent", Group, false, s.sentFile) // sent.go
 		s.registerChatLast(r)                                                 // chat_last.go

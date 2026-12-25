@@ -54,6 +54,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/providers"
 	"github.com/yetone/alma/server-go/internal/router"
+	"github.com/yetone/alma/server-go/internal/sidechat"
 	"github.com/yetone/alma/server-go/internal/toolgen"
 )
 
@@ -74,6 +75,9 @@ type Service struct {
 	// the 10s deadline cut a real project's rollback off half done, then
 	// sent the route to Node to run it all again. nil = Node.
 	NodeLong func(ctx context.Context, body *jsonx.Object) (*jsonx.Object, error)
+	// SideChatCreated hears of a chat opened beside a coding agent's session
+	// before anything is broadcast about it (package sidechat).
+	SideChatCreated func(threadID string)
 	// Busy (B24, ALMA_GO_TURNS=1) is the Go registry's view of a running
 	// generation, or (B26) of a send Go forwarded whose prepare has not
 	// ended: a rollback or a version switch of such a thread goes to Node,
@@ -541,7 +545,7 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, _ []byte, _ bool)
 		out = []any{}
 		for _, v := range rows {
 			t := v.(*jsonx.Object)
-			if jsonx.Truthy(metaField(t, "teamChannel")) || metaField(t, "botLane") != nil {
+			if jsonx.Truthy(metaField(t, "teamChannel")) || metaField(t, "botLane") != nil || metaField(t, sidechat.Key) != nil {
 				continue
 			}
 			if id, _ := t.Val("id").(string); mapped[id] {
@@ -1305,6 +1309,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 	}
 	effortIn, _ := in.Val("reasoningEffort").(string)
 	threadGroup := parseThreadGroup(in.Val("threadGroup"))
+	sideChat := parseSideChat(in.Val(sidechat.Key))
 	fromLeadID := ""
 	if rawFrom, ok := in.Val("fromThreadId").(string); ok {
 		if trimmedFrom := strings.TrimSpace(rawFrom); trimmedFrom != "" && s.IsLeadThread != nil && s.IsLeadThread(trimmedFrom) {
@@ -1394,7 +1399,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 		if row == nil {
 			return errDefer
 		}
-		if headless || threadGroup != nil || (fromLeadID != "" && fromLeadID != id) {
+		if headless || threadGroup != nil || sideChat != nil || (fromLeadID != "" && fromLeadID != id) {
 			// G230: `alma run` asks for a headless thread; grouped thread
 			// creation writes metadata.threadGroup on the same row; threads
 			// created inside an active Lead stamp metadata.leadParentId.
@@ -1405,6 +1410,9 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 			}
 			if threadGroup != nil {
 				meta.Set("threadGroup", threadGroup)
+			}
+			if sideChat != nil {
+				meta.Set(sidechat.Key, sideChat)
 			}
 			if fromLeadID != "" && fromLeadID != id {
 				meta.Set("leadParentId", fromLeadID)
@@ -1424,9 +1432,40 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, body []byte, ov
 	if fromLeadID != "" && createdID != "" && fromLeadID != createdID && s.AttachLeadChild != nil {
 		s.AttachLeadChild(r.Context(), fromLeadID, createdID)
 	}
+	if sideChat != nil && s.SideChatCreated != nil {
+		s.SideChatCreated(createdID) // before its thread_created: no client lists it
+	}
 	s.broadcast(r.Context(), "thread_created", row)
 	httpx.JSON(w, r, 201, row)
 	return nil
+}
+
+// parseSideChat is chat_threads.metadata.sideChat: the coding agent's
+// session a side chat was opened beside, {host, pane, session, agent, cwd,
+// title} (package sidechat). nil without a pane.
+func parseSideChat(v any) *jsonx.Object {
+	o, ok := v.(*jsonx.Object)
+	if !ok || o == nil {
+		return nil
+	}
+	out := jsonx.NewRecord(6)
+	for _, k := range []string{"host", "pane", "session", "agent", "cwd", "title"} {
+		s, _ := o.Val(k).(string)
+		s = strings.TrimSpace(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, s))
+		if s == "" || len(s) > 1024 {
+			if k == "pane" {
+				return nil
+			}
+			continue
+		}
+		out.Set(k, s)
+	}
+	return out
 }
 
 var threadGroupIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)

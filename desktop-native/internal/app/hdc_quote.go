@@ -107,6 +107,25 @@ func (a *App) hdcQuoteBar(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 				st.open, st.dismissed = false, st.sig
 				c.ClearTextSelection()
 			}
+			// Beside the session, without a word to its agent
+			// (ux34_side_agent.go).
+			if parent := a.ux34ParentOf(ps.sel); parent != "" {
+				ask := i18n.T("chat.sideChat.askSelection", "Ask in side chat")
+				b := ui.ButtonBase(c.Key("side-chat")).Padding(3.25, 6.5).Gap(4.875).AlignItems(ui.Center).Label(ask).
+					BorderWidth(0, 0, 0, 1).BorderColor(p.Border).Transition(colorFade(hoverDuration))
+				if b.Hovered() {
+					b.Background(p.Muted)
+				}
+				b.Children(func() {
+					ui.Icon(c, piMessagesSquare).Size(msgSelIcon, msgSelIcon).Shrink(0).TextColor(p.PopoverForeground)
+					ui.Text(c, ask).FontSize(textXs).LineHeight(lhXs).FontWeight(500).TextColor(p.PopoverForeground).MaxLines(1)
+				})
+				if b.Clicked() {
+					a.ux34AskSelectionCite(nil, parent, "", st.text, st.parts)
+					st.open, st.dismissed = false, st.sig
+					c.ClearTextSelection()
+				}
+			}
 		})
 		if pill.PressedOutside() {
 			st.open, st.dismissed = false, st.sig

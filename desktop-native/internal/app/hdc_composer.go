@@ -458,6 +458,9 @@ func (a *App) hdcSubmit(ps *hdcPaneSt, d *hdcDraft, onSent func(string)) {
 		a.hdcOpenRewind(a.hdcSt(), ps, "")
 		return
 	}
+	if len(d.atts) == 0 && a.ux34AgentTurn(ps, d) {
+		return // `/side question`: a side chat about the session (ux34_side_agent.go)
+	}
 	if d.sending && strings.TrimSpace(d.text) != "" {
 		// Return again before the last send has gone: kept in the box.
 		a.showToast(i18n.T("herdr.dock.stillSending", "The last message is still being sent. Send this one when it's through."))
@@ -546,7 +549,7 @@ func (a *App) hdcComposer(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 	}
 	var matches []herdr.SlashCommand
 	if asked {
-		matches = herdr.MatchSlashCommands(herdr.MergeSlashCommands(builtins, d.own), query)
+		matches = herdr.MatchSlashCommands(herdr.MergeSlashCommands(a.ux34SlashCommands(sel, builtins), d.own), query)
 	}
 	// The "$" list: codex's skills, while a "$name" is typed at the end, as
 	// codex's own composer lists them (Discord: xsw); the "@" list: Claude

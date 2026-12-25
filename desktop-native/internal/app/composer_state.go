@@ -476,6 +476,12 @@ func (a *App) cmpEnabledMCP() []string {
 // sends to ("" when none, or not known yet).
 func (a *App) cmpSkillsWorkspacePath() string {
 	key := a.current
+	if ref := a.ux34RefOf(key); ref != nil && ux34IsDraftKey(key) {
+		if ref.Away {
+			return ""
+		}
+		return ref.Cwd
+	}
 	if pid, ok := ux34DraftParent(key); ok {
 		key = pid // a side chat not sent yet branches off its thread, project included
 	}
@@ -528,8 +534,8 @@ func (a *App) cmpTools(key string) cmpSel {
 	if s := a.cmp.tools[key]; s != nil {
 		return *s
 	}
-	if parentID, ok := ux34DraftParent(key); ok {
-		return a.cmpTools(parentID)
+	if base, ok := ux34DraftBase(key); ok {
+		return a.cmpTools(base)
 	}
 	if d := a.cmpThreadData(key); d != nil {
 		if s := cmpParseSel(d.Tools); s != nil {
@@ -543,8 +549,8 @@ func (a *App) cmpSkills(key string) cmpSel {
 	if s := a.cmp.skills[key]; s != nil {
 		return *s
 	}
-	if parentID, ok := ux34DraftParent(key); ok {
-		return a.cmpSkills(parentID)
+	if base, ok := ux34DraftBase(key); ok {
+		return a.cmpSkills(base)
 	}
 	if d := a.cmpThreadData(key); d != nil {
 		if s := cmpParseSel(d.SkillIDs); s != nil {
@@ -715,8 +721,8 @@ func cmpClampEffort(e string, allowed []string) string {
 func (a *App) cmpEffort(key string, m *api.CmpModel) string {
 	e, ok := a.cmp.effort[key]
 	if !ok {
-		if parentID, ok := ux34DraftParent(key); ok {
-			return a.cmpEffort(parentID, m)
+		if base, ok := ux34DraftBase(key); ok {
+			return a.cmpEffort(base, m)
 		}
 		if key == "" {
 			e = a.cmp.lastEffort
@@ -746,8 +752,8 @@ func (a *App) cmpFastSet(key string) *bool {
 	if v := a.cmp.fast[key]; v != nil {
 		return v
 	}
-	if parentID, ok := ux34DraftParent(key); ok {
-		return a.cmpFastSet(parentID)
+	if base, ok := ux34DraftBase(key); ok {
+		return a.cmpFastSet(base)
 	}
 	if key == "" {
 		return a.cmp.lastFast
@@ -915,7 +921,7 @@ func (a *App) cmpCanSubmit(key, text string) bool {
 	if a.cmp.submitting || a.pickModel() == "" {
 		return false
 	}
-	if pid, ok := ux34DraftParent(key); ok && ux34Busy[pid] {
+	if ux34IsDraftKey(key) && ux34Busy[key] {
 		return false
 	}
 	if strings.TrimSpace(text) != "" || a.x1QuoteFor(key) { // a file quote sends alone (tk_quote.go); not from home (x1_quote.go)
@@ -1135,14 +1141,7 @@ func (a *App) cmpPayload(key string, parts []api.Part, meta map[string]any) map[
 	if v := a.cmpFastSet(key); v != nil {
 		payload["fastMode"] = *v
 	}
-	// ux34_side_chat.go: a side question reads to answer and runs nothing —
-	// no shell, no edits, no MCP (electron/readOnlyTurn.ts gates it too) —
-	// unless its "Can run commands" switch is on.
-	if ux34Of(key) != nil && !a.ux34CanRun(key) {
-		payload["readOnly"] = true
-		payload["tools"] = []string{"Read", "Grep", "Glob"}
-		payload["enabledMCPServerIds"] = []string{}
-	}
+	a.ux34Restrict(key, payload) // ux34_side_agent.go: a side question reads
 	return payload
 }
 
@@ -1195,8 +1194,9 @@ func (a *App) cmpSend(key, typ, text string, atts []*cmpAtt, onErr func(error)) 
 		ux50Since[key] = time.Now() // the server's echo finds it generating already
 		ts.lastStreamAt = time.Now()
 	}
+	send := a.ux34Sender(key, sock, typ, payload) // ux34_side_agent.go
 	go func() {
-		if err := sock.Send(a.ctx, typ, payload); err != nil {
+		if err := send(); err != nil {
 			a.update(func() {
 				// The bubble never reached the server: removal with proof.
 				a.removeMessages(ts, []string{oid}, "rollback")

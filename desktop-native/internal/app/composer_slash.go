@@ -153,7 +153,7 @@ func (a *App) cmpSlashRefresh(key, text string) *cmpSlashState {
 			s.items = append(s.items, cmpSlashItem{kind: cmpSlashBuiltIn, id: "compact", name: "compact", label: "/compact", desc: desc})
 		}
 		// ux34_side_chat.go: not in a side chat, which cannot start one
-		if sd := i18n.T("chat.sideChat.commandDescription", "Ask a side question with this thread's context, apart from it"); ux34Of(key) == nil && !ux34IsDraftKey(key) &&
+		if sd := i18n.T("chat.sideChat.commandDescription", "Ask a side question with this chat's context, apart from it"); ux34Of(key) == nil && !ux34IsDraftKey(key) &&
 			(search == "" || strings.Contains("side", lower) || strings.Contains("btw", lower) || strings.Contains(strings.ToLower(sd), lower)) {
 			s.items = append(s.items, cmpSlashItem{kind: cmpSlashBuiltIn, id: "side", name: "side", label: "/side", desc: sd})
 		}

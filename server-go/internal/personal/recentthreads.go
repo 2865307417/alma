@@ -74,7 +74,7 @@ func (h *NodeHost) recentThreadsDB(ctx context.Context) ([]TriageCandidate, stri
 			if err != nil {
 				return nil, "thread metadata not JSON" // drizzle's JSON.parse throws
 			}
-			if m, ok := v.(*jsonx.Object); ok && m != nil && (jsonx.Truthy(m.Val("isCron")) || jsonx.Truthy(m.Val("personalRun")) || m.Val("botLane") != nil) {
+			if m, ok := v.(*jsonx.Object); ok && m != nil && (jsonx.Truthy(m.Val("isCron")) || jsonx.Truthy(m.Val("personalRun")) || m.Val("botLane") != nil || m.Val("sideChat") != nil) {
 				continue
 			}
 		}

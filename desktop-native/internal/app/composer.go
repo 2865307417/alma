@@ -39,7 +39,7 @@ func (a *App) composer(c *ui.Context, p *theme.Palette, home bool) {
 	sideDock := a.ux34DockBuilding()
 	streaming := key != "" && a.generating[key]
 	submitting := a.cmp.submitting
-	if pid, ok := ux34DraftParent(key); ok && ux34Busy[pid] {
+	if ux34IsDraftKey(key) && ux34Busy[key] {
 		submitting = true
 	}
 	busy := streaming || submitting

@@ -137,6 +137,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/screenlive"
 	"github.com/yetone/alma/server-go/internal/secrets"
 	"github.com/yetone/alma/server-go/internal/settings"
+	"github.com/yetone/alma/server-go/internal/sidechat"
 	"github.com/yetone/alma/server-go/internal/simulators"
 	"github.com/yetone/alma/server-go/internal/skills"
 	"github.com/yetone/alma/server-go/internal/skillspath"
@@ -264,6 +265,7 @@ type Server struct {
 	Bots          *bots.Orchestrator              // multi-bot personal agents, Bot Rooms, Goal Blackboards, group memberships
 	turnBots      turnBotMap                      // active bot identity bound to an in-flight thread turn
 	lanes         botlane.Set                     // the bot rooms' hidden lane threads, which no client hears of
+	sideChats     botlane.Set                     // the chats beside coding agents' sessions, which no client lists (sidechat)
 	Webhooks      *webhooks.Service               // outside events that start the personal agent's work: /api/webhooks, /hooks/<name>
 	Refs          *refs.Service                   // references; the scratch tray's clock runs here (B21)
 	Workspaces    *workspaces.Service             // the turn's project card (go-bridge turnproject)
@@ -686,8 +688,9 @@ func New(cfg Config) *Server {
 		s.TeamHost.ThreadEvent(frame) // G283: the members, while Node is idle
 		s.idleThreadHookEvent(frame)  // file-based thread.created/deleted while Node is idle
 	}
-	s.Threads.HiddenThread = s.lanes.Has  // after OnBroadcast: the orchestrator above hears a lane, no client does
-	s.Threads.OnTurnEnd = s.turnEndFanout // G7d step 3: Node idle
+	s.Threads.HiddenThread = s.lanes.Has       // after OnBroadcast: the orchestrator above hears a lane, no client does
+	s.Threads.UnlistedThread = s.sideChats.Has // beside a coding agent's session: opened there, on no list
+	s.Threads.OnTurnEnd = s.turnEndFanout      // G7d step 3: Node idle
 	// The AskUserQuestion dispatcher: every turn's question cards, the
 	// handoff routes and their WebSocket.
 	if r.Enabled(userquestion.Group) {
@@ -1004,7 +1007,7 @@ func New(cfg Config) *Server {
 	threadlabels.Register(r, s.DB, s.settingsChannel())
 	ths := &threadshttp.Service{DB: s.DB, ThreadSync: s.Bridge.ThreadSync, Node: s.Bridge.ThreadsRT, NodeLong: s.Bridge.ThreadsRTLong, Tasks: s.agentTasks,
 		DataDir: s.cfg.DataDir, PublicPort: s.cfg.PublicPort, Production: childEnvValue(s.cfg.Child.Env, "NODE_ENV") == "production",
-		ThreadBotAuthor: s.botAuthorForThread}
+		ThreadBotAuthor: s.botAuthorForThread, SideChatCreated: s.sideChats.Add}
 	s.trash = ths
 	if threadshttp.WorktreeCleanupInGo() {
 		ths.RemoveWorktree = workspaces.RemoveWorktree // G336
@@ -2602,6 +2605,9 @@ func (s *Server) openDB() {
 	// restart must already find it here.
 	if err := s.lanes.Load(context.Background(), db); err != nil {
 		log.Printf("[Bots] read the room lanes: %v", err)
+	}
+	if err := s.sideChats.LoadFrom(context.Background(), db, sidechat.IDs); err != nil {
+		log.Printf("[threads] read the side chats: %v", err)
 	}
 	s.db = db
 	go s.backfillLeadParentIds(context.Background(), db)

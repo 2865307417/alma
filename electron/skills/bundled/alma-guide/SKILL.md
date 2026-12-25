@@ -43,7 +43,11 @@ Order of trust when answering:
     next one.
 - **Chat** (middle): the conversation. Cmd/Ctrl+Alt+↑/↓ jumps between your
   prompts; Cmd/Ctrl+Alt+S opens a **Side Chat** — a side question with this
-  thread's context, in a pane beside it.
+  chat's context, in the workspace panel beside it. Several can be open at
+  once, one tab each ("+" starts another, the clock lists the closed ones).
+  It works beside a Herdr coding agent too (also `/side` in its composer, or
+  select words and "Ask in side chat"): the agent is not asked and not
+  interrupted, until **Bring back** quotes the side chat in its composer.
 - **Composer** (bottom of the chat). Placeholder "Ask anything — @ for files,
   / for commands".
   - `@` mentions files, `/` lists commands, prompts and skills (prompts are
