@@ -36,6 +36,11 @@ func TestG470PluginStateWhy(t *testing.T) {
 	if got := s.pluginStateWhy(read); got != "plugins enabled at launch" {
 		t.Fatalf("not booted: %q", got)
 	}
+	s.bootPending.Store(true)
+	if got := s.pluginStateWhy(read); got != "launch has not scanned the plugins yet" {
+		t.Fatalf("booting: %q", got)
+	}
+	s.bootPending.Store(false)
 	snap := plugins.IdleBoot(ctx, db, dir)
 	s.plugHost.mu.Lock()
 	s.plugHost.snap, s.plugHost.booted = snap, true

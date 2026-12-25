@@ -33,6 +33,9 @@ func (s *Server) pluginStateWhy(ctx context.Context) string {
 	booted, snap := h.booted, h.snap
 	h.mu.Unlock()
 	if !booted {
+		if s.bootPending.Load() { // PM-504: not the same as plugins Node runs
+			return "launch has not scanned the plugins yet"
+		}
 		return "plugins enabled at launch"
 	}
 	dir, ok := pluginspath.Dir()

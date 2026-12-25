@@ -298,6 +298,7 @@ func (s *Server) lazyBoot(ctx context.Context) {
 		return
 	}
 	log.Printf("[GoLazy] Node not started: serving in Go alone")
+	s.pluginHostBoot(ctx)    // G23; first: the window's own first reads wait for it (PM-504)
 	s.teamMemberIdle(ctx)    // G47: the member's socket to its host
 	s.teamHostIdle(ctx)      // G283: the host's listener and tunnel
 	s.scheduledSendIdle(ctx) // G49: the scheduled-send timer
@@ -306,7 +307,6 @@ func (s *Server) lazyBoot(ctx context.Context) {
 	s.taskCleanup(ctx, db)   // G29: taskManager's startup cleanup
 	s.codexCatalogIdle(ctx)  // G341: Codex models' Fast and depths
 	s.taskSeed()             // G32a: Go's copy of the records
-	s.pluginHostBoot(ctx)    // G23
 	s.selfStartSchedulers(ctx, db)
 	s.personalAttachIdle(ctx) // G38a
 	s.lazyBootWork(ctx, db)   // email runners, computer-use entry, image probe
@@ -606,11 +606,20 @@ const lazyBootWait = 15 * time.Second
 // personal read that came before personalAttachIdle woke Node for nothing.
 // true: it waited. Kill switch ALMA_NODE_GEN_LAZY_BOOTWAIT=1.
 func (s *Server) awaitLazyBoot(ctx context.Context) bool {
+	return s.awaitLazyBootOr(ctx, nil)
+}
+
+// awaitLazyBootOr is awaitLazyBoot for a route one step of the boot is
+// enough for: it waits no longer than until ready (nil: the whole boot).
+func (s *Server) awaitLazyBootOr(ctx context.Context, ready func() bool) bool {
 	if !s.bootPending.Load() || !lazyIdleOn("BOOTWAIT") {
 		return false
 	}
 	end := time.Now().Add(lazyBootWait)
 	for s.bootPending.Load() && time.Now().Before(end) {
+		if ready != nil && ready() {
+			break
+		}
 		select {
 		case <-ctx.Done():
 			return false

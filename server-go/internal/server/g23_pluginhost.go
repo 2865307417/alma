@@ -41,6 +41,13 @@ type pluginHostShadow struct {
 	known  []any // nil: the host's initial []
 }
 
+// scanned: the boot scan is there to answer from.
+func (h *pluginHostShadow) scanned() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.booted
+}
+
 func pluginHostOn() bool { return lazyIdleOn("PLUGINHOST") && !plugins.SetKill() }
 
 // pluginHostBoot runs once a lazy launch has decided Node is not needed
@@ -65,8 +72,16 @@ func (s *Server) pluginHostBoot(ctx context.Context) {
 
 // pluginHostIdle answers op from the boot scan's host. held: it keeps a
 // known update G22's empty host would not have.
+//
+// A read that comes before the boot scan waits for it (PM-504): Go serves
+// from its first moment and the desktop window asks for the plugins at
+// once, so the read found no scan, took the plugins for ones Node runs,
+// and started Node at about half of the launches.
 func (s *Server) pluginHostIdle(ctx context.Context, op string, args *jsonx.Object) (o *jsonx.Object, ok, held bool) {
 	h := &s.plugHost
+	if op != "state" || plugins.IsRead(ctx) {
+		s.awaitLazyBootOr(ctx, h.scanned)
+	}
 	h.mu.Lock()
 	booted, held := h.booted, len(h.known) > 0
 	h.mu.Unlock()
