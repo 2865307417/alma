@@ -2465,6 +2465,23 @@ async function* processACPFullStream(
         }
     };
 
+    // End the open segment where it stands. A part keeps the place it was first
+    // shown at (clients add words by that place), so a segment may not stay open
+    // while another kind begins: the two would end up with each other's words.
+    // More of a closed segment opens a new part. A segment counts from its first
+    // word: one still empty is not shown and closes nothing. Twin of closeText
+    // and closeReasoning in server-go/internal/acpsession/fullstream.go.
+    const closeCurrentText = () => {
+        flushCurrentText();
+        currentTextId = null;
+        currentTextContent = '';
+    };
+    const closeCurrentReasoning = () => {
+        flushCurrentReasoning();
+        currentReasoningId = null;
+        currentReasoningContent = '';
+    };
+
     // A result the agent reported only through tool_call_update (see
     // toolPartSettlement.ts). Taken into the stream's own state, because every
     // yield rewrites the stored row from that state.
@@ -2499,7 +2516,7 @@ async function* processACPFullStream(
         // Add current streaming text if any
         if (currentTextId && textInPlace !== null) {
             messageParts[textInPlace] = { type: 'text', text: currentTextContent, state: 'streaming' } as UIPart;
-        } else if (currentTextId) {
+        } else if (currentTextId && currentTextContent) {
             messageParts.push({
                 type: 'text',
                 text: currentTextContent,
@@ -2508,7 +2525,7 @@ async function* processACPFullStream(
         }
 
         // Add current streaming reasoning if any
-        if (currentReasoningId) {
+        if (currentReasoningId && currentReasoningContent) {
             messageParts.push({
                 type: 'reasoning',
                 text: currentReasoningContent,
@@ -2668,6 +2685,7 @@ async function* processACPFullStream(
                     // ACP SDK sends 'delta' property, AI SDK expects 'text' property
                     // Handle both for compatibility
                     const textDelta = part.text ?? (part as unknown as { delta?: string }).delta ?? '';
+                    if (textDelta) closeCurrentReasoning();
                     currentTextContent += textDelta;
                     yield buildUIMessage();
                     break;
@@ -2699,10 +2717,15 @@ async function* processACPFullStream(
                     break;
 
                 case 'reasoning-delta': {
+                    // ACP SDK sends 'delta' property, AI SDK expects 'text' property
+                    // Handle both for compatibility
+                    const reasoningDelta = part.text ?? (part as unknown as { delta?: string }).delta ?? '';
+                    if (currentReasoningId === null && reasoningDelta) {
+                        currentReasoningId = part.id;
+                        currentReasoningContent = '';
+                    }
                     if (currentReasoningId === part.id) {
-                        // ACP SDK sends 'delta' property, AI SDK expects 'text' property
-                        // Handle both for compatibility
-                        const reasoningDelta = part.text ?? (part as unknown as { delta?: string }).delta ?? '';
+                        if (reasoningDelta) closeCurrentText();
                         currentReasoningContent += reasoningDelta;
                         yield buildUIMessage();
                     }
@@ -2725,8 +2748,9 @@ async function* processACPFullStream(
                     break;
 
                 case 'tool-input-start': {
-                    // Flush current text before tool - this ensures text before tool is finalized
-                    flushCurrentText();
+                    // Close what is open before the tool, so it keeps its place before it
+                    closeCurrentText();
+                    closeCurrentReasoning();
 
                     // Generate unique toolCallId to avoid duplicate id errors from Anthropic API
                     // Some providers (e.g., ACP) may return multiple tool_use blocks with the same id
@@ -2912,6 +2936,8 @@ async function* processACPFullStream(
                 case 'file': {
                     // File parts need url property - construct from base64 if available
                     const fileData = part.file as any;
+                    closeCurrentText();
+                    closeCurrentReasoning();
                     parts.push({
                         type: 'file',
                         url: fileData.url || (fileData.base64 ? `data:${fileData.mediaType};base64,${fileData.base64}` : ''),

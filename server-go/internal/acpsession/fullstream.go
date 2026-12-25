@@ -242,6 +242,22 @@ func (s *acpStream) toolPart(t *streamTool) ai.UIMessagePart {
 	return p
 }
 
+// closeText and closeReasoning end the open segment where it stands. A part
+// keeps the place it was first shown at: every client adds words by that place,
+// so a segment that stayed open while another kind began, and ended after it,
+// left the two with each other's words (agy: a sentence, a thought, the answer).
+// More of a closed segment opens a new part after what came between. A segment
+// counts from its first word: one still empty is not shown and closes nothing.
+func (s *acpStream) closeText() {
+	s.flushText()
+	s.textID, s.textBuf = nil, ""
+}
+
+func (s *acpStream) closeReasoning() {
+	s.flushReasoning()
+	s.reasoningID, s.reasoningBuf = nil, ""
+}
+
 func (s *acpStream) build() ai.UIMessage {
 	parts := make([]ai.UIMessagePart, 0, len(s.slots)+2)
 	for _, sl := range s.slots {
@@ -252,10 +268,10 @@ func (s *acpStream) build() ai.UIMessage {
 			parts = append(parts, sl.part.Clone())
 		}
 	}
-	if s.textID != nil {
+	if s.textID != nil && s.textBuf != "" {
 		parts = append(parts, ai.UIMessagePart{Type: "text", Text: s.textBuf, State: "streaming"})
 	}
-	if s.reasoningID != nil {
+	if s.reasoningID != nil && s.reasoningBuf != "" {
 		parts = append(parts, ai.UIMessagePart{Type: "reasoning", Text: s.reasoningBuf, State: "streaming"})
 	}
 	return ai.UIMessage{Role: "assistant", Parts: parts}
@@ -347,6 +363,9 @@ func (s *acpStream) handle(part ai.StreamPart, emit func()) {
 			id := part.ID
 			s.textID, s.textBuf = &id, ""
 		}
+		if part.Text != "" {
+			s.closeReasoning()
+		}
 		s.textBuf += part.Text
 		emit()
 	case "text-end":
@@ -362,7 +381,14 @@ func (s *acpStream) handle(part ai.StreamPart, emit func()) {
 		id := part.ID
 		s.reasoningID, s.reasoningBuf = &id, ""
 	case "reasoning-delta":
+		if s.reasoningID == nil && part.Text != "" {
+			id := part.ID
+			s.reasoningID, s.reasoningBuf = &id, ""
+		}
 		if s.reasoningID != nil && *s.reasoningID == part.ID {
+			if part.Text != "" {
+				s.closeText()
+			}
 			s.reasoningBuf += part.Text
 			emit()
 		}
@@ -375,7 +401,8 @@ func (s *acpStream) handle(part ai.StreamPart, emit func()) {
 			emit()
 		}
 	case "tool-input-start":
-		s.flushText()
+		s.closeText()
+		s.closeReasoning()
 		id := part.ID
 		minSideSeq := s.d.MinSideSeq
 		if s.usedIDs[part.ID] {
@@ -448,6 +475,8 @@ func (s *acpStream) handle(part ai.StreamPart, emit func()) {
 		}
 	case "file":
 		if part.File != nil {
+			s.closeText()
+			s.closeReasoning()
 			url := ""
 			if part.File.Base64 != "" {
 				url = "data:" + part.File.MediaType + ";base64," + part.File.Base64

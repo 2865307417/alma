@@ -101,6 +101,8 @@ func msgSignature(m *api.Message, streaming bool) string {
 	fmt.Fprintf(&b, "%d|%t|", len(m.Message.Parts), streaming)
 	for i := range m.Message.Parts {
 		pt := &m.Message.Parts[i]
+		b.WriteString(pt.Type)
+		b.WriteByte(':')
 		b.WriteString(pt.State)
 		b.WriteByte(',')
 	}
