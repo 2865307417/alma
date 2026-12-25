@@ -76,6 +76,23 @@ func TestHdcSwarmNeedsYouClearsAfterYouPost(t *testing.T) {
 	}
 }
 
+// The server says which questions are still open: a post that names the
+// person is not one by itself.
+func TestHdcSwarmNeedsYouFollowsTheServersAsks(t *testing.T) {
+	for _, c := range []struct {
+		asks string
+		want int
+	}{{`[]`, 0}, {`[3]`, 1}, {`[2,3]`, 2}} {
+		s := hdcSwarmTestSnap(t)
+		if err := json.Unmarshal([]byte(`{"asks":`+c.asks+`}`), s.Swarm); err != nil {
+			t.Fatal(err)
+		}
+		if posts, blocked := s.needsYou(); posts != c.want || blocked != 1 {
+			t.Fatalf("asks %s: needsYou = %d, %d, want %d, 1", c.asks, posts, blocked, c.want)
+		}
+	}
+}
+
 func TestHdcSwarmTree(t *testing.T) {
 	s := hdcSwarmTestSnap(t)
 	rows, depth := hdcSwarmTree(s)

@@ -55,6 +55,10 @@ type hdcSwarmInfo struct {
 	} `json:"done"`
 	Counts map[string]int `json:"counts"`
 	Stalls int            `json:"stalls"`
+
+	// Asks are the seqs of the posts still waiting for the person's answer;
+	// nil from a server older than the list.
+	Asks *[]int `json:"asks"`
 }
 
 type hdcSwarmMember struct {
@@ -320,16 +324,22 @@ func (s *hdcSwarmSnap) workers() []*hdcSwarmMember {
 	return out
 }
 
-// needsYou is how many posts name the person since they last posted, and
-// how many members wait on a question in their chats.
+// needsYou is how many posts wait for the person's answer, and how many
+// members wait on a question in their chats. A server older than Asks can't
+// say which posts were answered: there every post naming the person since
+// they last posted counts.
 func (s *hdcSwarmSnap) needsYou() (posts, blocked int) {
-	for i := len(s.Posts) - 1; i >= 0; i-- {
-		p := &s.Posts[i]
-		if p.Agent == hdcSwarmYou {
-			break
-		}
-		if hdcSwarmNames(p, hdcSwarmYou) {
-			posts++
+	if s.Swarm != nil && s.Swarm.Asks != nil {
+		posts = len(*s.Swarm.Asks)
+	} else {
+		for i := len(s.Posts) - 1; i >= 0; i-- {
+			p := &s.Posts[i]
+			if p.Agent == hdcSwarmYou {
+				break
+			}
+			if hdcSwarmNames(p, hdcSwarmYou) {
+				posts++
+			}
 		}
 	}
 	for i := range s.Members {

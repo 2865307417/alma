@@ -88,7 +88,7 @@ func (h swarmHost) Panes() map[string]*swarm.Pane {
 			continue
 		}
 		str := func(k string) string { x, _ := o.Val(k).(string); return x }
-		p := &swarm.Pane{PaneID: str("pane_id"), TabID: str("tab_id"), WorkspaceID: str("workspace_id"), AgentStatus: str("agent_status"), TurnTitle: str("turn_title"), TerminalTitleStripped: str("terminal_title_stripped")}
+		p := &swarm.Pane{PaneID: str("pane_id"), TabID: str("tab_id"), WorkspaceID: str("workspace_id"), AgentStatus: str("agent_status"), TurnTitle: str("turn_title"), TerminalTitleStripped: str("terminal_title_stripped"), BlockedKind: str("blocked_kind")}
 		if a, ok := o.Val("agent").(string); ok {
 			p.Agent = &a
 		}

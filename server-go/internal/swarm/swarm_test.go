@@ -22,7 +22,7 @@ import (
 )
 
 type fakePane struct {
-	id, tab, ws, agent, status, cwd string
+	id, tab, ws, agent, status, cwd, blocked string
 }
 
 type fakeCall struct {
@@ -44,7 +44,7 @@ func (f *fakeHerdr) Panes() map[string]*Pane {
 	defer f.mu.Unlock()
 	out := map[string]*Pane{}
 	for _, p := range f.panes {
-		x := &Pane{PaneID: p.id, TabID: p.tab, WorkspaceID: p.ws, AgentStatus: p.status}
+		x := &Pane{PaneID: p.id, TabID: p.tab, WorkspaceID: p.ws, AgentStatus: p.status, BlockedKind: p.blocked}
 		if p.agent != "" {
 			a := p.agent
 			x.Agent = &a

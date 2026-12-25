@@ -64,6 +64,12 @@ class AgentSwarmTest {
         assertEquals(1, s.blocked)
     }
 
+    @Test fun theServerSaysWhichQuestionsAreOpen() {
+        fun asks(list: String) = snap(base.replace("\"done\":null,", "\"done\":null,\"asks\":$list,"))
+        assertEquals(0, asks("[]").mentions) // named twice, both answered in the chat
+        assertEquals(1, asks("[5]").mentions)
+    }
+
     @Test fun tree() {
         val rows = Swarm.tree(snap(base)).map { it.first.name to it.second }
         assertEquals(

@@ -110,6 +110,13 @@ type liveState struct {
 	startedAt map[string]float64
 	// revivedAt: when a stopped member was last opened again.
 	revivedAt map[string]float64
+
+	// promptedAt: when the service last wrote to each member's chat.
+	promptedAt map[string]float64
+	// seen: the board's last post when each member was last seen stopped.
+	seen map[string]int
+	// asked: the members last seen waiting on a question in their chats.
+	asked map[string]bool
 }
 
 // Service is SwarmService.
@@ -298,7 +305,8 @@ func (s *Service) changed(id string) {
 func (s *Service) liveOf(id string) *liveState {
 	l := s.live[id]
 	if l == nil {
-		l = &liveState{working: map[string]float64{}, stoppedAt: map[string]float64{}, delivering: map[string]bool{}, startedAt: map[string]float64{}, revivedAt: map[string]float64{}}
+		l = &liveState{working: map[string]float64{}, stoppedAt: map[string]float64{}, delivering: map[string]bool{}, startedAt: map[string]float64{}, revivedAt: map[string]float64{},
+			promptedAt: map[string]float64{}, seen: map[string]int{}, asked: map[string]bool{}}
 		s.live[id] = l
 	}
 	return l
@@ -508,6 +516,9 @@ func (s *Service) sweepOne(st *State, panes map[string]*Pane) {
 			continue
 		}
 		state := stateOf(states, m.Name)
+		if s.noteAnswer(st, l, m, state, panes[m.PaneID]) {
+			dirty = true
+		}
 		if state == "working" || state == "blocked" {
 			l.working[m.Name] = now
 			delete(l.stoppedAt, m.Name)
@@ -582,6 +593,40 @@ func (s *Service) sweepOne(st *State, panes map[string]*Pane) {
 	if dirty || changed {
 		s.save(st)
 	}
+}
+
+// ownTurnMS: a turn that starts this soon after the service wrote to a chat
+// is the service's, not the person's.
+const ownTurnMS = 30_000
+
+// noteAnswer notes that the person answered a member in its own chat: it
+// began a turn the service didn't ask for, or went on after a question.
+// What was on the board by then is answered; it reports a change.
+func (s *Service) noteAnswer(st *State, l *liveState, m *Member, state string, pane *Pane) bool {
+	last := st.NextSeq - 1
+	switch state {
+	case "blocked":
+		l.asked[m.Name] = pane != nil && pane.BlockedKind == "ask"
+		l.seen[m.Name] = last
+		return false
+	case "waiting", "stopped":
+		l.asked[m.Name] = false
+		l.seen[m.Name] = last
+		return false
+	case "working":
+	default:
+		return false
+	}
+	_, stopped := l.stoppedAt[m.Name]
+	at, prompted := l.promptedAt[m.Name]
+	own := l.delivering[m.Name] || (prompted && s.now()-at < ownTurnMS)
+	answered := l.asked[m.Name] || (stopped && !own)
+	l.asked[m.Name] = false
+	if !answered || l.seen[m.Name] <= m.Answered {
+		return false
+	}
+	m.Answered = l.seen[m.Name]
+	return true
 }
 
 var leadingMention = regexp.MustCompile(`^@[^` + jsS + `]+[` + jsS + `]*`)
@@ -672,6 +717,7 @@ func (s *Service) revive(st *State, m *Member, todo []*Post, paneLeft bool) {
 		}
 		s.save(st)
 		delete(l.delivering, m.Name)
+		l.promptedAt[m.Name] = s.now()
 	}()
 }
 
@@ -713,6 +759,7 @@ func (s *Service) prompt(st *State, m *Member, text string, failed func()) {
 		return
 	}
 	l.delivering[m.Name] = true
+	l.promptedAt[m.Name] = s.now()
 	l.working[m.Name] = s.now()
 	delete(l.stoppedAt, m.Name)
 	body := jsonx.NewObject()
@@ -721,6 +768,9 @@ func (s *Service) prompt(st *State, m *Member, text string, failed func()) {
 	name := m.Name
 	go func() {
 		_, err := h.Start(body)
+		s.mu.Lock()
+		l.promptedAt[name] = s.now()
+		s.mu.Unlock()
 		if err != nil {
 			log.Printf("[swarm] deliver %s %s %v", st.ID, name, err)
 			if failed != nil {

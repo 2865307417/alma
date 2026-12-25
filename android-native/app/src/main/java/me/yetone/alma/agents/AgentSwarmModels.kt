@@ -35,6 +35,8 @@ data class SwarmInfo(
     val done: SwarmDone?,
     val counts: Map<String, Int>,
     val stalls: Int,
+    /** The seqs of the posts still waiting for the person's answer; null from a server older than the list. */
+    val asks: List<Int>? = null,
 ) {
     fun count(k: String) = counts[k] ?: 0
 }
@@ -99,8 +101,12 @@ data class SwarmSnap(
 
     val doneWorkers: Int get() = workers.count { it.done }
 
-    /** How many posts name the person since they last posted. */
+    /**
+     * How many posts wait for the person's answer. A server older than `asks` can't say which were
+     * answered: there every post naming the person since they last posted counts.
+     */
     val mentions: Int get() {
+        swarm.asks?.let { return it.size }
         var n = 0
         for (p in posts.asReversed()) {
             if (p.agent == Swarm.YOU) break
@@ -145,6 +151,7 @@ object Swarm {
             done = done,
             counts = s["counts"]?.obj?.mapValues { it.value.int ?: 0 } ?: emptyMap(),
             stalls = s["stalls"].num(),
+            asks = s["asks"]?.array?.mapNotNull { it.int },
         )
         val members = (j["members"]?.array ?: emptyList()).mapNotNull { m ->
             val name = m["name"].str() ?: return@mapNotNull null
