@@ -109,6 +109,22 @@ func (l *localProbes) kind(ctx context.Context, u *url.URL, auth string) string 
 	return kind
 }
 
+// OllamaAt reports whether baseURL is an Ollama on the user's own computer or
+// network. Its Responses address only turns a request into a chat one, and
+// has no twin that takes a context size, so a model there is asked in chat
+// form whatever the provider's setting says.
+func OllamaAt(baseURL, apiKey string) bool {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || !mayBeLocalModelServer(u) || !strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/v1") {
+		return false
+	}
+	auth := ""
+	if apiKey != "" {
+		auth = "Bearer " + apiKey
+	}
+	return localServers.kind(context.Background(), u, auth) == localOllama
+}
+
 // probeLocalServer: Ollama says so at its root, and nothing that only
 // speaks its API does (a gateway answers /api/version and /api/tags too).
 // llama.cpp and vLLM sign their model list, LM Studio has a list of its own.

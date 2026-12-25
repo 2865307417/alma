@@ -378,7 +378,7 @@ func (s *Service) raw(r row, modelID string, models []modelEntry) (provider.Lang
 	}
 	switch r.typ {
 	case "openai":
-		return openai.New(openai.Settings{APIKey: &key, BaseURL: base, Fetch: net}).Responses(modelID), nil
+		return turns.ResponsesModel(openai.Settings{APIKey: &key, BaseURL: base, Fetch: net}, modelID), nil
 	case "anthropic":
 		st := anthropic.Settings{APIKey: &key, Fetch: net}
 		if base != "" {

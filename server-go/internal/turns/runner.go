@@ -509,7 +509,7 @@ func (r *Runner) dbModelWith(p *nodebridge.TurnPrepareResponse, fetch providerut
 			m = ap.LanguageModel(p.ModelID)
 		case "openai-responses":
 			// createOpenAI({apiKey, baseURL, headers}).responses(modelId).
-			m = openai.New(openai.Settings{APIKey: apiKey, BaseURL: base, Fetch: fetch, Headers: sdkH}).Responses(p.ModelID)
+			m = ResponsesModel(openai.Settings{APIKey: apiKey, BaseURL: base, Fetch: fetch, Headers: sdkH}, p.ModelID)
 		default:
 			// server.ts's createOpenAICompatible, with includeUsage and
 			// wrapFetchWithStreamUsageFallback(wrapFetchWithCacheControlFallback(…))
@@ -539,7 +539,7 @@ func (r *Runner) dbModelWith(p *nodebridge.TurnPrepareResponse, fetch providerut
 		// .responses explicitly, the rest openai(modelId) — also Responses in
 		// @ai-sdk/openai 4. (Node's prepare built its own model, so it already
 		// logged "[openai] Using Responses API".)
-		m = openai.New(openai.Settings{APIKey: apiKey, BaseURL: base, Fetch: fetch}).Responses(p.ModelID)
+		m = ResponsesModel(openai.Settings{APIKey: apiKey, BaseURL: base, Fetch: fetch}, p.ModelID)
 	case "anthropic":
 		// createAnthropic({apiKey, baseURL: baseURL || undefined, headers}).
 		s := anthropic.Settings{APIKey: apiKey, Fetch: fetch, Headers: map[string]string{"anthropic-beta": anthropicBetaHeader}}

@@ -17,8 +17,11 @@ than 24 GB of graphics memory. An Alma turn is about 17,500 tokens before the
 user has said much: the system prompt and the tools. Alma asks Ollama at its
 OpenAI-compatible address, which takes no context size.
 
-The error is the better outcome. Measured with a real Ollama 0.40.26 and
-qwen3:0.6b, which answered with status 200 both times:
+Ollama has two such addresses and they fail differently (0.40.26, measured
+with qwen3:0.6b). `/v1/responses`, which an "OpenAI" provider uses, refuses:
+"request (18419 tokens) exceeds the available context size (4096 tokens)".
+`/v1/chat/completions`, which the "Ollama" provider uses, answers with status
+200:
 
 - a system prompt of about 9,500 tokens: 2,050 were read;
 - a conversation of 9,064 tokens: 38 were read, the last message alone.
@@ -38,6 +41,8 @@ read the whole prompt.
   with a context that holds it, up to the model's limit, and with
   `truncate: false`, so nothing can be dropped quietly. The answer comes back
   in the shape the rest of Alma expects.
+- An Ollama entered as an "OpenAI" provider, or as a custom one in the
+  Responses format, is asked in chat form too.
 - A request past the model's own limit is an error the turn knows: it
   compacts and tries again.
 - The size asked for is kept while the model stays loaded, so a small request
@@ -50,12 +55,19 @@ read the whole prompt.
 
 Checked against the real Ollama: the same kind of conversation is read whole
 (9,567 tokens) and answered right, streamed and not, with a tool call, and a
-request past the limit is refused by name.
+request past the limit is refused by name. Then a whole Alma server, sent a
+first message as the app does: 40,960 tokens of context and a right answer,
+with either kind of provider.
 
 ## Lesson
 
 A 200 is no proof that the model saw the request. The answer's own
 `prompt_tokens` told it, and nothing compared that with what had been sent.
+
+The first version of this fix passed every test and still failed the reporter's
+way: the tests only knew the chat address. The first run of the whole server
+showed it in four seconds. Run the whole thing the way the reporter did, before
+calling it fixed.
 
 ## Not covered
 
