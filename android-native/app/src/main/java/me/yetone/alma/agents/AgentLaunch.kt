@@ -596,14 +596,17 @@ interface AgentRunningModels {
 
 class AgentSessionModels(server: AgentLaunchCatalog?, val settings: HerdrAgentSettings) : AgentRunningModels {
     /** The list: aliases the user pointed elsewhere named with what they
-     *  run ("Sonnet → glm-4.6"), then the other models configured. */
+     *  run ("Sonnet → glm-4.6"; a newer host has named it already, "Sonnet ·
+     *  glm-4.6"), then the other models configured, unless the list has none
+     *  of the aliases: a `modelPicker` that replaces them is the whole list. */
     override val catalog: AgentLaunchCatalog = run {
         val base = server?.takeIf { it.models.isNotEmpty() } ?: AgentLaunchCatalog.claudeFallback.copy(current = server?.current)
         val named = base.models.map { m ->
-            settings.aliases[m.id]?.let { t -> m.copy(label = m.title + " → " + HerdrAgentSettings.displayName(t)) } ?: m
+            settings.aliases[m.id]?.takeIf { m.label?.contains(" · ") != true }?.let { t -> m.copy(label = m.title + " → " + HerdrAgentSettings.displayName(t)) } ?: m
         }
         val taken = (base.models.map { it.id } + settings.aliases.values).map { it.lowercase() }.toSet()
-        val extra = settings.configured.filter { it.lowercase() !in taken }.distinctBy { it.lowercase() }
+        val builtIn = base.models.any { AgentLaunchCatalog.claudeFallback.model(it.id) != null }
+        val extra = settings.configured.filter { builtIn && it.lowercase() !in taken }.distinctBy { it.lowercase() }
             .filter { AgentLaunchCatalog.validModelId(it) }
             .map { AgentModelOption(it, HerdrAgentSettings.displayName(it).takeIf { n -> n != it }) }
         base.copy(models = named + extra)

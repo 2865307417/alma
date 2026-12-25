@@ -1280,7 +1280,10 @@ func AgentCurrentOf(agent string, r AgentConfigRoots) AgentCurrent {
 // labelled with the model it runs where the user (or a gateway such as
 // Magpie) pointed it elsewhere through ANTHROPIC_DEFAULT_*_MODEL (by its
 // _NAME when one is set), then the other models they configured; Claude's
-// own aliases as they are when nothing is (Discord: jym).
+// own aliases as they are when nothing is (Discord: jym). The rows of a
+// `modelPicker` setting come right after the aliases, or alone when it
+// replaces the built-in list, as in Claude Code's own /model
+// (Discord: runtu).
 func ClaudeModels(r AgentConfigRoots) []AgentModel {
 	home := rootsHome(r)
 	customDir := jsonx.TrimJS(r.Env["CLAUDE_CONFIG_DIR"])
@@ -1292,10 +1295,17 @@ func ClaudeModels(r AgentConfigRoots) []AgentModel {
 	if r.Managed != nil {
 		managed = *r.Managed
 	}
+	rows, only := claudePickerRows(herdrtranscript.SettingsLayers(dir, "", managed))
+	if only {
+		return rows
+	}
 	layers := herdrtranscript.SettingsLayers(dir, r.Cwd, managed)
 	c, err := herdrtranscript.ModelConfigOf(r.Env, layers, nil, nil)
 	if err != nil || c == nil {
-		return claudeModels
+		if len(rows) == 0 {
+			return claudeModels
+		}
+		return addClaudeModels(slices.Clone(claudeModels), rows)
 	}
 	merged := map[string]string{}
 	for k, v := range r.Env {
@@ -1332,10 +1342,55 @@ func ClaudeModels(r AgentConfigRoots) []AgentModel {
 		}
 		out = append(out, m)
 	}
+	out = addClaudeModels(out, rows)
 	for _, id := range c.Configured {
-		if !slices.ContainsFunc(out, func(m AgentModel) bool { return strings.EqualFold(m.ID, id) }) {
-			out = append(out, AgentModel{ID: id})
+		out = addClaudeModels(out, []AgentModel{{ID: id}})
+	}
+	return out
+}
+
+// addClaudeModels appends the models of more that out doesn't list yet.
+func addClaudeModels(out, more []AgentModel) []AgentModel {
+	for _, n := range more {
+		if !slices.ContainsFunc(out, func(m AgentModel) bool { return strings.EqualFold(m.ID, n.ID) }) {
+			out = append(out, n)
 		}
 	}
 	return out
+}
+
+// claudePickerRows is claudePickerRows: the rows of the `modelPicker`
+// setting and whether they replace the built-in list. Claude Code takes
+// the whole setting from the highest layer that has one, managed over the
+// user's; a project's settings can't set it, so layers holds only those
+// two. A row without a model is left out, and a setting with no row left
+// replaces nothing.
+func claudePickerRows(layers []any) ([]AgentModel, bool) {
+	var picker *jsonx.Object
+	for _, layer := range layers {
+		if lo, ok := jsonx.AsObject(layer); ok {
+			if p, ok := jsonx.AsObject(lo.Val("modelPicker")); ok {
+				picker = p
+			}
+		}
+	}
+	if picker == nil {
+		return nil, false
+	}
+	options, _ := picker.Val("options").([]any)
+	var rows []AgentModel
+	for _, option := range options {
+		o, ok := jsonx.AsObject(option)
+		if !ok {
+			continue
+		}
+		text := func(k string) string {
+			v, _ := o.Val(k).(string)
+			return jsonx.TrimJS(v)
+		}
+		if id := text("model"); id != "" {
+			rows = addClaudeModels(rows, []AgentModel{{ID: id, Label: text("label"), Description: text("description")}})
+		}
+	}
+	return rows, len(rows) > 0 && picker.Val("replaceBuiltInOptions") == true
 }

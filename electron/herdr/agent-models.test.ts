@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { _setAgentModelsTestHooks, agentCurrent, agentLaunch, agyListedModels, codexCatalogModels, enrichPiModelEfforts, grokCatalogModels, grokConfigModels, ompListedModels, orderEfforts, piListedModels, tomlStrings } from './agent-models';
+import { _setAgentModelsTestHooks, agentCurrent, agentLaunch, agyListedModels, claudeModels, codexCatalogModels, enrichPiModelEfforts, grokCatalogModels, grokConfigModels, ompListedModels, orderEfforts, piListedModels, tomlStrings } from './agent-models';
 
 describe('agent models', () => {
     it("lists the models Codex's catalog shows, not the hidden ones, with their levels", () => {
@@ -481,5 +481,45 @@ describe('agent models', () => {
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+// The rows of a `modelPicker` setting (Discord: runtu).
+describe('claudeModels with a modelPicker', () => {
+    const list = (files: { user?: unknown; project?: unknown; managed?: unknown }) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alma-picker-'));
+        const write = (file: string, value: unknown) => {
+            if (value === undefined) return;
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, JSON.stringify(value));
+        };
+        const managed = path.join(dir, 'managed-settings.json');
+        write(path.join(dir, 'home/.claude/settings.json'), files.user);
+        write(path.join(dir, 'project/.claude/settings.json'), files.project);
+        write(managed, files.managed);
+        try {
+            return claudeModels({ home: path.join(dir, 'home'), cwd: path.join(dir, 'project'), env: {}, managed });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    };
+    const builtIn = list({});
+    const glm = { model: 'glm-5.2', label: 'GLM 5.2', description: 'Everyday work' };
+    const glmRow = { id: 'glm-5.2', label: 'GLM 5.2', description: 'Everyday work' };
+
+    it('lists its rows after the built-in ones, each model once', () => {
+        expect(list({ user: { modelPicker: { options: [glm, { model: ' qwen-4 ' }, { model: 'OPUS' }, { label: 'no model' }, 'text'] } } })).toEqual([...builtIn, glmRow, { id: 'qwen-4' }]);
+        expect(list({ user: { model: 'kimi-k3', availableModels: ['glm-5.2'], modelPicker: { options: [glm] } } })).toEqual([...builtIn, glmRow, { id: 'kimi-k3' }]);
+    });
+
+    it('lists only its rows when they replace the built-in ones', () => {
+        expect(list({ user: { model: 'kimi-k3', modelPicker: { replaceBuiltInOptions: true, options: [glm] } } })).toEqual([glmRow]);
+        expect(list({ user: { modelPicker: { replaceBuiltInOptions: true, options: [{}] } } })).toEqual(builtIn);
+    });
+
+    it("takes the managed setting over the user's, and none from a project", () => {
+        const only = { modelPicker: { replaceBuiltInOptions: true, options: [glm] } };
+        expect(list({ user: only, managed: { modelPicker: { options: [{ model: 'qwen-4' }] } } })).toEqual([...builtIn, { id: 'qwen-4' }]);
+        expect(list({ project: only })).toEqual(builtIn);
     });
 });

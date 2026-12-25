@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,7 +85,10 @@ func (a *App) hdcFetchModels(ps *hdcPaneSt, d *hdcDraft, agent, cwd string) {
 
 // hdcClaudeModels is Claude Code's list as its /model takes it: the
 // host's (its aliases, else ours), each alias named with the model the
-// user pointed it at ("Sonnet → glm-4.6"), then the other models set up.
+// user pointed it at ("Sonnet → glm-4.6"; a newer host has named it
+// already, "Sonnet · glm-4.6"), then the other models set up, unless the
+// list has none of the aliases: a `modelPicker` that replaces them is the
+// whole list.
 func hdcClaudeModels(l herdr.AgentLaunch, st *herdr.AgentSettings) herdr.AgentLaunch {
 	models := l.Models
 	if len(models) == 0 {
@@ -97,15 +101,17 @@ func hdcClaudeModels(l herdr.AgentLaunch, st *herdr.AgentSettings) herdr.AgentLa
 	for _, t := range st.Aliases {
 		seen[strings.ToLower(t)] = true
 	}
+	builtIn := false
 	for _, m := range models {
-		if t, ok := st.Aliases[m.ID]; ok {
+		builtIn = builtIn || slices.ContainsFunc(herdr.ClaudeModelAliases, func(a struct{ Alias, Name string }) bool { return a.Alias == m.ID })
+		if t, ok := st.Aliases[m.ID]; ok && !strings.Contains(m.Label, " · ") {
 			m.Label = m.Name() + " → " + herdr.ModelDisplayName(t)
 		}
 		seen[strings.ToLower(m.ID)] = true
 		out = append(out, m)
 	}
 	for _, id := range st.Configured {
-		if seen[strings.ToLower(id)] || strings.ContainsAny(id, " \t") {
+		if !builtIn || seen[strings.ToLower(id)] || strings.ContainsAny(id, " \t") {
 			continue
 		}
 		seen[strings.ToLower(id)] = true

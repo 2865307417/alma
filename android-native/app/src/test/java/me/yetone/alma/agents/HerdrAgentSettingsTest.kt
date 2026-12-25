@@ -62,6 +62,19 @@ class HerdrAgentSettingsTest {
         assertEquals("sonnet", s.checkedModel)
     }
 
+    @Test fun anAliasTheHostNamedIsNotNamedOver() {
+        val host = AgentLaunchCatalog.decode(JsonValue.parse("""{"models":[{"id":"sonnet","label":"Sonnet · glm-4.6"}]}"""))
+        assertEquals(listOf("Sonnet · glm-4.6"), names(session("""{"model":"glm-4.6","models":{"aliases":{"sonnet":"glm-4.6"}}}""", host)))
+    }
+
+    /** `modelPicker` with `replaceBuiltInOptions` (Discord: runtu). */
+    @Test fun aListThatReplacesTheAliasesIsTheWholeList() {
+        val host = AgentLaunchCatalog.decode(JsonValue.parse("""{"models":[{"id":"glm-5.2","label":"GLM 5.2"},{"id":"qwen-4"}]}"""))
+        val s = session("""{"model":"kimi-k2","models":{"aliases":{},"configured":["kimi-k2"]}}""", host)
+        assertEquals(listOf("GLM 5.2", "qwen-4"), names(s))
+        assertEquals("kimi-k2", s.checkedModel)
+    }
+
     @Test fun aMappedAliasIsNotCheckedByItsFamilyName() {
         val s = session("""{"model":"claude-sonnet-4-5","models":{"aliases":{"sonnet":"glm-4.6"}}}""")
         assertEquals("claude-sonnet-4-5", s.checkedModel)

@@ -178,6 +178,20 @@ func TestHdcCheckedModel(t *testing.T) {
 	if got := hdcCheckedModel(l, &herdr.AgentSettings{}, "OPUS", false); got != "opus" {
 		t.Errorf("codex case: %q", got)
 	}
+	// A host that names the alias itself isn't named over.
+	named := herdr.AgentLaunch{Models: []herdr.AgentModelOption{{ID: "sonnet", Label: "Sonnet · glm-4.6"}}}
+	if m := hdcClaudeModels(named, st).Model("sonnet"); m == nil || m.Label != "Sonnet · glm-4.6" {
+		t.Errorf("alias named twice: %+v", m)
+	}
+	// A `modelPicker` that replaces the built-in rows is the whole list; the
+	// model in use is still checked, as Custom.
+	only := herdr.AgentLaunch{Models: []herdr.AgentModelOption{{ID: "glm-5.2", Label: "GLM 5.2"}, {ID: "qwen-4"}}}
+	if cl := hdcClaudeModels(only, st); len(cl.Models) != 2 || cl.Models[0].Label != "GLM 5.2" {
+		t.Errorf("replaced list: %+v", cl.Models)
+	}
+	if got := hdcCheckedModel(hdcClaudeModels(only, st), st, "kimi-k3", true); got != "kimi-k3" {
+		t.Errorf("checked in a replaced list: %q", got)
+	}
 	// With no list from the host, Claude Code's own aliases.
 	if cl := hdcClaudeModels(herdr.AgentLaunch{}, &herdr.AgentSettings{}); cl.Model("opus") == nil || cl.Model("haiku") == nil {
 		t.Errorf("fallback: %+v", cl.Models)

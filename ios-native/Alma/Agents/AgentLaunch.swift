@@ -588,19 +588,22 @@ struct AgentPickerState: Equatable {
     /// A running Claude Code chat: what the transcript says is in use,
     /// else what the session was started with, else what Claude Code starts
     /// on; checked in the host's list, aliases the user pointed elsewhere
-    /// named with what they run ("Sonnet → glm-4.6"), and the other models
-    /// they configured after it.
+    /// named with what they run ("Sonnet → glm-4.6"; a newer host has named
+    /// it already, "Sonnet · glm-4.6"), and the other models they configured
+    /// after it, unless the list has none of the aliases: a `modelPicker`
+    /// that replaces them is the whole list.
     static func running(_ s: HerdrAgentSettings, launch: AgentLaunch?) -> AgentPickerState {
         let base = launch.flatMap { $0.canPickModel && !$0.effortArgs.isEmpty ? $0 : nil } ?? .claude
         var models = base.models.map { m -> AgentLaunchModel in
-            guard let target = s.aliases[m.id.lowercased()] else { return m }
+            guard let target = s.aliases[m.id.lowercased()], m.label?.contains(" · ") != true else { return m }
             var out = m
             out.label = "\(m.name) → \(HerdrAgentSettings.displayName(target))"
             return out
         }
         let targets = Set(s.aliases.values.map { $0.lowercased() })
         var seen = Set(models.map { $0.id.lowercased() })
-        for c in s.configured where !targets.contains(c.lowercased()) && AgentLaunch.validModel(c) && seen.insert(c.lowercased()).inserted {
+        let builtIn = base.models.contains { m in AgentLaunch.claude.models.contains { $0.id == m.id } }
+        for c in s.configured where builtIn && !targets.contains(c.lowercased()) && AgentLaunch.validModel(c) && seen.insert(c.lowercased()).inserted {
             let name = HerdrAgentSettings.displayName(c)
             models.append(AgentLaunchModel(id: c, label: name == c ? nil : name))
         }

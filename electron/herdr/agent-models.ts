@@ -93,16 +93,21 @@ const CLAUDE_MODELS: AgentModel[] = [
  * the user (or a gateway such as Magpie) pointed it elsewhere through
  * `ANTHROPIC_DEFAULT_*_MODEL` (by its `_NAME` when one is set), then the other
  * models they configured; Claude's own aliases as they are when nothing is
- * (Discord: jym — every alias read "Opus"/"Sonnet" on Magpie's models).
+ * (Discord: jym — every alias read "Opus"/"Sonnet" on Magpie's models). The
+ * rows of a `modelPicker` setting come right after the aliases, or alone when
+ * it replaces the built-in list, as in Claude Code's own /model (Discord: runtu).
  */
 export function claudeModels(roots: AgentConfigRoots = {}): AgentModel[] {
     const env = roots.env ?? process.env;
     const home = roots.home ?? os.homedir();
     const customDir = env.CLAUDE_CONFIG_DIR?.trim();
     const configDir = customDir ? expandHome(customDir, home) : path.join(home, '.claude');
-    const layers = roots.managed === undefined ? claudeSettingsLayers(configDir, roots.cwd ?? null) : claudeSettingsLayers(configDir, roots.cwd ?? null, roots.managed);
+    const layersFor = (cwd: string | null) => (roots.managed === undefined ? claudeSettingsLayers(configDir, cwd) : claudeSettingsLayers(configDir, cwd, roots.managed));
+    const { rows, only } = claudePickerRows(layersFor(null));
+    if (only) return rows;
+    const layers = layersFor(roots.cwd ?? null);
     const c = claudeModelConfig(env, layers);
-    if (!c) return CLAUDE_MODELS;
+    if (!c) return rows.length ? addModels([...CLAUDE_MODELS], rows) : CLAUDE_MODELS;
     const merged: Record<string, string | undefined> = { ...env };
     for (const layer of layers) {
         const e = layer?.env;
@@ -115,8 +120,36 @@ export function claudeModels(roots: AgentConfigRoots = {}): AgentModel[] {
         const name = merged[`ANTHROPIC_DEFAULT_${String(base).toUpperCase()}_MODEL_NAME`]?.trim() || runs;
         return { ...m, label: `${m.label ?? m.id} · ${name}` };
     });
-    for (const id of c.configured) if (!out.some(m => m.id.toLowerCase() === id.toLowerCase())) out.push({ id });
+    return addModels(addModels(out, rows), c.configured.map(id => ({ id })));
+}
+
+/** `out` with the models of `more` it doesn't list yet. */
+function addModels(out: AgentModel[], more: AgentModel[]): AgentModel[] {
+    for (const n of more) if (!out.some(m => m.id.toLowerCase() === n.id.toLowerCase())) out.push(n);
     return out;
+}
+
+/**
+ * The rows of the `modelPicker` setting and whether they replace the built-in
+ * list. Claude Code takes the whole setting from the highest layer that has
+ * one, managed over the user's; a project's settings can't set it, so `layers`
+ * holds only those two. A row without a model is left out, and a setting with
+ * no row left replaces nothing.
+ */
+function claudePickerRows(layers: Array<Record<string, unknown>>): { rows: AgentModel[]; only: boolean } {
+    const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+    const picker = layers.map(l => l.modelPicker).filter(isObject).at(-1);
+    const rows: AgentModel[] = [];
+    for (const o of Array.isArray(picker?.options) ? picker.options : []) {
+        if (!isObject(o)) continue;
+        const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+        const id = text(o.model);
+        if (!id) continue;
+        const label = text(o.label);
+        const description = text(o.description);
+        addModels(rows, [{ id, ...(label ? { label } : {}), ...(description ? { description } : {}) }]);
+    }
+    return { rows, only: rows.length > 0 && picker?.replaceBuiltInOptions === true };
 }
 
 /** Thinking levels from least to most, as a picker lists them (Grok's catalog lists them the other way). */

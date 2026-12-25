@@ -40,6 +40,19 @@ final class HerdrAgentSettingsTests: XCTestCase {
         XCTAssertEqual(state(["model": "haiku"], launch).efforts, [], "a model that doesn't think offers no level")
     }
 
+    func testAnAliasTheHostNamedIsNotNamedOver() {
+        let named = AgentLaunch(models: [AgentLaunchModel(id: "sonnet", label: "Sonnet · glm-4.6")], efforts: ["low"], modelArgs: ["--model", "{model}"], effortArgs: ["--effort", "{effort}"])
+        XCTAssertEqual(names(state(["model": "glm-4.6", "models": ["aliases": ["sonnet": "glm-4.6"]]], named)), ["Sonnet · glm-4.6"])
+    }
+
+    /// `modelPicker` with `replaceBuiltInOptions` (Discord: runtu).
+    func testAListThatReplacesTheAliasesIsTheWholeList() {
+        let only = AgentLaunch(models: [AgentLaunchModel(id: "glm-5.2", label: "GLM 5.2"), AgentLaunchModel(id: "qwen-4")], efforts: ["low"], modelArgs: ["--model", "{model}"], effortArgs: ["--effort", "{effort}"])
+        let s = state(["model": "kimi-k2", "models": ["aliases": [:], "configured": ["kimi-k2"]]], only)
+        XCTAssertEqual(names(s), ["GLM 5.2", "qwen-4"])
+        XCTAssertEqual(s.unlisted, "kimi-k2", "the model in use is still shown")
+    }
+
     func testAnotherProvidersModelIsShownChecked() {
         let s = state(["model": "glm-4.6"])
         XCTAssertNil(s.model)
