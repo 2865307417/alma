@@ -55,6 +55,19 @@ func stripReminders(s string) string { return reSystemReminder.ReplaceAllString(
 
 func stripCodexCitations(s string) string { return reCodexMemCitation.ReplaceAllString(s, "") }
 
+// PlainMark is the invisible character herdr.PlainPrompt puts before a message
+// that an agent would run as a shell command.
+const PlainMark = '\u200b'
+
+// stripPlainMark is a message without PlainMark: what the person typed.
+func stripPlainMark(s string) string {
+	t, ok := strings.CutPrefix(trimStart(s), string(PlainMark))
+	if ok && (strings.HasPrefix(t, "!") || strings.HasPrefix(t, "$")) {
+		return t
+	}
+	return s
+}
+
 func trim(s string) string { return jsonx.TrimJS(s) }
 
 func trimStart(s string) string { return strings.TrimLeftFunc(s, jsonx.IsJSSpace) }

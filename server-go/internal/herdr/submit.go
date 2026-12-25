@@ -17,6 +17,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -43,11 +44,12 @@ var (
 )
 
 // submitCompact is compact(): all whitespace out, as the box wraps lines
-// (and CJK text has no spaces to wrap at), as UTF-16 code units.
+// (and CJK text has no spaces to wrap at), as UTF-16 code units. PlainPrompt's
+// mark too: a screen may not show it.
 func submitCompact(s string) []uint16 {
 	s = pastedContentTag.ReplaceAllString(s, "")
 	s = strings.Map(func(r rune) rune {
-		if jsonx.IsJSSpace(r) {
+		if jsonx.IsJSSpace(r) || r == herdrtranscript.PlainMark {
 			return -1
 		}
 		return r

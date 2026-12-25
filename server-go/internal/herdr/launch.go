@@ -387,7 +387,7 @@ func (s *Service) launchPrompt(pane, target, text string) (failed string, typed 
 			continue
 		}
 		if warming || notActiveAgent.MatchString(e.Message) {
-			if _, e := s.launchCall("pane.send_text", obj("pane_id", pane, "text", "\x1b[200~"+text+"\x1b[201~")); e != nil {
+			if _, e := s.launchCall("pane.send_text", obj("pane_id", pane, "text", "\x1b[200~"+PlainPrompt(text)+"\x1b[201~")); e != nil {
 				return e.Message, false
 			}
 			s.launchSleep(150 * time.Millisecond)

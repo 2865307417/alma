@@ -915,12 +915,12 @@ func agyScanLines(b *agyBranches, buf []byte, base int64) {
 // `<USER_REQUEST>` agy wraps it in, without the metadata it adds after.
 func AgyUserText(raw string) string {
 	if m := reAgyRequest.FindStringSubmatch(raw); m != nil {
-		return trim(m[1])
+		return trim(stripPlainMark(m[1]))
 	}
 	t := reAgyRequestTop.ReplaceAllLiteralString(raw, "")
 	t = reAgyMeta.ReplaceAllLiteralString(t, "")
 	t = strings.ReplaceAll(t, "</USER_REQUEST>", "")
-	return trim(t)
+	return trim(stripPlainMark(t))
 }
 
 // agyResult is a tool result without the "Created At: … / Completed At: …"

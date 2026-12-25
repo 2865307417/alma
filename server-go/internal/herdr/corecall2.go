@@ -573,7 +573,7 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 			lastScreen, hasScreen, readAttempted = screen, true, true
 		}
 	}
-	text := paramStr(p, "text")
+	text := PlainPrompt(paramStr(p, "text"))
 	clearDraft := func(screen string, skipIfHolds bool) error {
 		if skipIfHolds && ComposerHolds(screen, text) {
 			return nil

@@ -25,7 +25,7 @@ func userItem(id, time, raw string, images []Image) *Item {
 }
 
 func userItems(id, time, raw string, images []Image) []*Item {
-	text := trim(stripReminders(raw))
+	text := trim(stripPlainMark(stripReminders(raw)))
 	if t := teammateItems(id, time, text); len(t) > 0 {
 		return t
 	}

@@ -1209,7 +1209,7 @@ func readPiFirstAsk(file string, size int64) string {
 			}
 			text = strings.Join(parts, "\n")
 		}
-		if ask := normPiAsk(text); ask != "" {
+		if ask := normPiAsk(stripPlainMark(text)); ask != "" {
 			return ask
 		}
 	}

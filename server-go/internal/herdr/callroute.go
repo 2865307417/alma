@@ -240,6 +240,9 @@ func (r *CallRouter) toBackend(method string, params any, timeout time.Duration)
 	}
 	p.Delete(CoreParentParam) // Herdr Core's alone
 	if method == "agent.prompt" {
+		if text, ok := p.Val("text").(string); ok {
+			p.Set("text", PlainPrompt(text))
+		}
 		r.closeGoalPrompt(p, timeout)
 	}
 	out, err := r.Old(method, p, timeout)
