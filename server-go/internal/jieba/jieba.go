@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -44,17 +45,40 @@ type dictionary struct {
 	logTotal float64
 }
 
+// tables are what a cut reads. They take 8 MB, and a cut comes with a
+// message or a search: they go when none has come for a while, and are read
+// again, in under 100 ms, for the next.
+type tables struct {
+	dict  *dictionary
+	model *hmmModel
+}
+
+const tablesIdle = 5 * time.Minute
+
 var (
-	loadOnce sync.Once
-	dict     *dictionary
-	model    *hmmModel
+	heldMu sync.Mutex
+	held   *tables
+	idle   *time.Timer
 )
 
-func load() {
-	loadOnce.Do(func() {
-		dict = loadDict(gunzip(dictGz))
-		model = loadHMM(gunzip(hmmGz))
-	})
+func load() *tables {
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	if held == nil {
+		held = &tables{loadDict(gunzip(dictGz)), loadHMM(gunzip(hmmGz))}
+	}
+	if idle == nil {
+		idle = time.AfterFunc(tablesIdle, drop)
+	} else {
+		idle.Reset(tablesIdle)
+	}
+	return held
+}
+
+func drop() {
+	heldMu.Lock()
+	held = nil
+	heldMu.Unlock()
 }
 
 func gunzip(b []byte) []byte {
@@ -147,11 +171,11 @@ func (d *dictionary) prefixes(s string, fn func(end int)) {
 // Cut is jieba-wasm's cut(sentence, true). sentence must be valid UTF-8
 // (a JS string reaches the wasm as UTF-8 with lone surrogates replaced).
 func Cut(sentence string) []string {
-	load()
+	t := load()
 	words := make([]string, 0, len(sentence)/2)
 	split(reHanDefault, sentence, func(block string, matched bool) {
 		if matched {
-			words = cutDAGHMM(block, words)
+			words = t.cutDAGHMM(block, words)
 			return
 		}
 		split(reSkipDefault, block, func(w string, _ bool) {
@@ -196,8 +220,8 @@ type route struct {
 }
 
 // cutDAGHMM is Jieba::cut_dag_hmm on one RE_HAN_DEFAULT block.
-func cutDAGHMM(s string, words []string) []string {
-	d := dict
+func (t *tables) cutDAGHMM(s string, words []string) []string {
+	d := t.dict
 	// calc: the best route from each character start to the end, computed
 	// right to left over the DAG of dictionary words.
 	rt := make([]route, len(s)+1)
@@ -236,7 +260,7 @@ func cutDAGHMM(s string, words []string) []string {
 			words = append(words, word)
 		default:
 			if _, ok := d.lookup(word); !ok {
-				words = hmmCut(word, words)
+				words = t.model.cut(word, words)
 			} else {
 				words = appendChars(words, word)
 			}

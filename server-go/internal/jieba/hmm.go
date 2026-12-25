@@ -103,11 +103,11 @@ func (m *hmmModel) emitProb(state int, ch string) float64 {
 
 // hmmCut is hmm::cut_with_allocated_memory: Han runs of more than one
 // character go through Viterbi, everything else is split by RE_SKIP.
-func hmmCut(s string, words []string) []string {
+func (m *hmmModel) cut(s string, words []string) []string {
 	split(reHan, s, func(block string, _ bool) {
 		if reHan.MatchString(block) {
 			if utf8.RuneCountInString(block) > 1 {
-				words = viterbiCut(block, words)
+				words = m.viterbiCut(block, words)
 			} else {
 				words = append(words, block)
 			}
@@ -120,8 +120,7 @@ func hmmCut(s string, words []string) []string {
 
 // viterbiCut is hmm::viterbi plus hmm::cut_internal on a run of two or
 // more characters.
-func viterbiCut(s string, words []string) []string {
-	m := model
+func (m *hmmModel) viterbiCut(s string, words []string) []string {
 	var chars []string
 	var offs []int
 	for i := range s {

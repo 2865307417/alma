@@ -822,6 +822,15 @@ func (t *fileTreeCache) clear() {
 	t.mu.Unlock()
 }
 
+// expire drops the tree of id taken at at, once it is too old to use.
+func (t *fileTreeCache) expire(id string, at time.Time) {
+	t.mu.Lock()
+	if e, ok := t.m[id]; ok && e.at.Equal(at) {
+		delete(t.m, id)
+	}
+	t.mu.Unlock()
+}
+
 // workspaceFiles is flatWorkspaceFiles(ws): the tree flattened depth-first,
 // kept 8s per workspace id.
 func (c *searchCtx) workspaceFiles(id, wsPath string) ([]flatFile, error) {
@@ -847,6 +856,7 @@ func (c *searchCtx) workspaceFiles(id, wsPath string) ([]flatFile, error) {
 	}
 	s.trees.m[id] = fileTreeEntry{at: now, files: out}
 	s.trees.mu.Unlock()
+	time.AfterFunc(fileTreeTTL, func() { s.trees.expire(id, now) })
 	return out, nil
 }
 

@@ -1314,6 +1314,8 @@ func New(cfg Config) *Server {
 	(&localembed.Service{DataDir: s.cfg.DataDir, Bridge: s.Bridge.LocalEmbeddings, Runner: s.localEmbed}).Register(r) // B81
 	s.Caps = &modelcaps.Catalog{DB: s.DB, Fetch: func(ctx context.Context, url string, headers [][2]string) (any, error) {
 		return providers.NetFetchJSON(ctx, s.DB, s.systemProxy, url, headers)
+	}, FetchBody: func(ctx context.Context, url, tag string) ([]byte, string, bool, error) {
+		return providers.NetFetchIfChanged(ctx, s.DB, s.systemProxy, url, tag)
 	}}
 	s.Providers = &providers.Service{DB: s.DB, Bridge: s.Bridge, Caps: s.Caps, NodeAddr: s.Child.Addr, WaitReady: s.waitReady, Admit: s.admitWS, ResolveSystemProxy: s.systemProxy}
 	s.Providers.ACPTest = s.acpTestGo         // G398

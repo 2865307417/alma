@@ -398,7 +398,10 @@ func indexJobResult(s *jobIndex, line []byte, at int64) {
 			continue
 		}
 		done[m[1]] = true
-		s.jobs[m[1]] = append(s.jobs[m[1]], jobEntry{at: at, use: useID, callAt: callAt})
+		// Its own copy: a piece of the line as a key keeps the whole line,
+		// a result of up to MBs, for as long as the index lives.
+		job := strings.Clone(m[1])
+		s.jobs[job] = append(s.jobs[job], jobEntry{at: at, use: useID, callAt: callAt})
 	}
 }
 
