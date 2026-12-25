@@ -68,6 +68,27 @@ object HtmlPreview {
     }
 
     /**
+     * Whether [page], the computer's own file outside any workspace, may load
+     * [path]: only what sits in the page's folder or below it (the desktop's
+     * absPageURL rule). Without it a downloaded page could read any file of
+     * the computer and send it off. Hidden files and folders below the page
+     * (`.ssh`, `.env`) stay closed too, and a page at the top of a drive
+     * reaches only its neighbours.
+     */
+    fun besidePage(path: String, page: String): Boolean {
+        val file = path.replace('\\', '/')
+        // As a request spells it: a link's `//` and `/./` are gone from the URL.
+        val self = page.replace('\\', '/').split('/').filterIndexed { i, part -> i == 0 || (part.isNotEmpty() && part != ".") }.joinToString("/")
+        if (file == self) return true
+        val folder = self.substringBeforeLast('/', "")
+        // Windows paths don't tell case apart; the letter a link was written with may differ.
+        if (!file.startsWith("$folder/", ignoreCase = winDriveSlashRe.containsMatchIn(self))) return false
+        val below = file.substring(folder.length + 1).split('/')
+        if (below.any { it.isEmpty() || it.startsWith('.') }) return false
+        return below.size == 1 || (folder.isNotEmpty() && !folder.endsWith(':'))
+    }
+
+    /**
      * The workspace-relative path a request on the private origin asks for,
      * or null for any other URL. `..` segments are already resolved by the
      * URL parser; a path still climbing out is refused here too (the Mac
@@ -141,8 +162,8 @@ object HtmlPreview {
         mime.startsWith("text/") || mime == "application/json" || mime == "application/xml" || mime == "image/svg+xml"
 }
 
-/** Where the client reads from; swapped in place when the binding changes. */
-private class WorkspaceTarget(@Volatile var api: AlmaApi?, @Volatile var workspaceId: String?, @Volatile var absolute: Boolean = false)
+/** Where the client reads from; swapped in place when the binding changes. [page] is the shown file when it is outside any workspace. */
+private class WorkspaceTarget(@Volatile var api: AlmaApi?, @Volatile var workspaceId: String?, @Volatile var page: String? = null)
 
 private class HtmlPreviewClient(
     private val target: WorkspaceTarget,
@@ -169,8 +190,13 @@ private class HtmlPreviewClient(
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         if (url.host != HtmlPreview.HOST) return null // CDN scripts and the like go to the network.
-        val absolute = target.absolute
+        val page = target.page
+        val absolute = page != null
         val path = (if (absolute) HtmlPreview.absolutePath(url) else HtmlPreview.workspacePath(url)) ?: return status(403, "Forbidden")
+        if (page != null && !HtmlPreview.besidePage(path, page)) {
+            if (request.isForMainFrame) view.post { onPageFailed("This file is outside the page's folder.") }
+            return status(403, "Forbidden")
+        }
         val api = target.api
         val wid = target.workspaceId
         if (api == null || (wid == null && !absolute)) return status(503, "Service Unavailable")
@@ -183,7 +209,8 @@ private class HtmlPreviewClient(
             val mime = HtmlPreview.mimeType(path)
             WebResourceResponse(
                 mime, if (HtmlPreview.isTextual(mime)) "utf-8" else null, 200, "OK",
-                mapOf("Cache-Control" to "no-store", "Access-Control-Allow-Origin" to "*"),
+                // No Access-Control-Allow-Origin: a frame from another site must not read these files.
+                mapOf("Cache-Control" to "no-store"),
                 bytes.inputStream(),
             )
         } catch (e: ApiError) {
@@ -225,7 +252,7 @@ fun HtmlDocumentView(ws: WorkspaceModel, path: String, revision: Int, modifier: 
     val target = remember { WorkspaceTarget(ws.api, ws.workspaceId) }
     target.api = ws.api
     target.workspaceId = ws.workspaceId
-    target.absolute = WorkspaceLinks.isAbsolute(path)
+    target.page = path.takeIf { WorkspaceLinks.isAbsolute(it) }
     val url = HtmlPreview.url(path)
     // What the view last loaded, so recompositions only reload on a change.
     // Bumped when the renderer dies: a fresh WebView replaces the dead one.
