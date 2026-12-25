@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/lazyre"
 	"github.com/yetone/alma/desktop-native/internal/ledger"
 	"github.com/yetone/alma/desktop-native/internal/sidecar"
 )
@@ -861,8 +861,8 @@ func (a *App) cmpSetIncognito(key string, v bool) {
 
 // ---- submit ----
 
-var cmpSkillToken = regexp.MustCompile(`<([^>\n]+)>`)
-var cmpHiddenCtx = regexp.MustCompile(`(?s)<appshot\b[^>]*>.*?</appshot>|<picked-element\b[^>]*>.*?</picked-element>`)
+var cmpSkillToken = lazyre.New(`<([^>\n]+)>`)
+var cmpHiddenCtx = lazyre.New(`(?s)<appshot\b[^>]*>.*?</appshot>|<picked-element\b[^>]*>.*?</picked-element>`)
 
 // cmpSlashSkills is slashSelectedSkills: the enabled skills named by
 // <name> tokens, in order, once each.

@@ -1,9 +1,10 @@
 package herdr
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/yetone/alma/desktop-native/internal/lazyre"
 )
 
 // The aliases Claude Code's /model takes, and the levels /effort takes, as
@@ -23,8 +24,8 @@ type ModelChoice struct {
 }
 
 var (
-	reClaudeVersionID   = regexp.MustCompile(`claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?:\D|$))?`)
-	reClaudeVersionName = regexp.MustCompile(`^([a-z]+) (\d+)(?:\.(\d+))?(?: \(1m.*\))?$`)
+	reClaudeVersionID   = lazyre.New(`claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?:\D|$))?`)
+	reClaudeVersionName = lazyre.New(`^([a-z]+) (\d+)(?:\.(\d+))?(?: \(1m.*\))?$`)
 )
 
 // claudeVersion is the Claude version a model's id or a list's name says

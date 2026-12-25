@@ -12,13 +12,13 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/yetone/alma/desktop-native/internal/lazyre"
 )
 
 // LocalHostID is this computer's herdr.
@@ -1804,7 +1804,7 @@ func ShellWords(words []string) string {
 	return strings.Join(out, " ")
 }
 
-var shellPlain = regexp.MustCompile(`^[\w@%+=:,./-]+$`)
+var shellPlain = lazyre.New(`^[\w@%+=:,./-]+$`)
 
 // RenameTab renames a tab.
 func (s *Store) RenameTab(ctx context.Context, t Tab, label string) error {

@@ -27,7 +27,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +35,7 @@ import (
 
 	"github.com/yetone/alma/desktop-native/internal/api"
 	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/lazyre"
 	"github.com/yetone/alma/desktop-native/internal/theme"
 )
 
@@ -109,10 +109,10 @@ const ux34Key = "alma:side-chats"
 
 var (
 	ux34Sides  map[string]*ux34Side
-	ux34Prompt = map[string]string{}                                  // a /side question waiting for its thread to load
-	ux34Quote  = map[string]string{}                                  // legacy pending quote text (kept for tests/cleanup)
-	ux34Busy   = map[string]bool{}                                    // a draft key whose side chat is being made, or a side chat being brought back
-	ux34SideRE = regexp.MustCompile(`(?i)^\s*/(?:side|btw)(?:\s+|$)`) // /btw as in Claude Code (Discord: xiaoyumuxi)
+	ux34Prompt = map[string]string{}                          // a /side question waiting for its thread to load
+	ux34Quote  = map[string]string{}                          // legacy pending quote text (kept for tests/cleanup)
+	ux34Busy   = map[string]bool{}                            // a draft key whose side chat is being made, or a side chat being brought back
+	ux34SideRE = lazyre.New(`(?i)^\s*/(?:side|btw)(?:\s+|$)`) // /btw as in Claude Code (Discord: xiaoyumuxi)
 )
 
 var (
