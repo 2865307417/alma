@@ -336,7 +336,53 @@ func (c *SleepCalls) backgroundOf(paneID string) []SleepProc {
 	if len(fg) == 0 {
 		return nil
 	}
-	return BackgroundWork(ParseSleepPs(c.ps()), fg, 30)
+	return BackgroundWork(c.processesUnder(fg), fg, 30)
+}
+
+// processesUnder is the processes fg names and what runs under them: asked
+// of the kernel on macOS, where a command line is read only for these few;
+// elsewhere the whole of ps's list.
+func (c *SleepCalls) processesUnder(fg []float64) []SleepProc {
+	if c.Ps == nil {
+		if procs, ok := nativeProcesses(); ok {
+			return sleepProcsUnder(procs, fg, c.now())
+		}
+	}
+	return ParseSleepPs(c.ps())
+}
+
+// sleepProcsUnder is procs' part from the processes roots names down, as
+// ParseSleepPs reads them.
+func sleepProcsUnder(procs *Processes, roots []float64, now float64) []SleepProc {
+	children := map[int][]int{}
+	for _, pid := range procs.Order {
+		parent := procs.By[pid].PPID
+		children[parent] = append(children[parent], pid)
+	}
+	var out []SleepProc
+	seen := map[int]bool{}
+	next := make([]int, 0, len(roots))
+	for _, r := range roots {
+		next = append(next, int(r))
+	}
+	for len(next) > 0 {
+		pid := next[0]
+		next = next[1:]
+		if seen[pid] {
+			continue
+		}
+		seen[pid] = true
+		p, ok := procs.At(pid)
+		if !ok {
+			continue
+		}
+		out = append(out, SleepProc{
+			Pid: float64(pid), Ppid: float64(p.PPID),
+			Age: math.Max(0, math.Floor((now-p.Start)/1000)), Command: p.Command,
+		})
+		next = append(next, children[pid]...)
+	}
+	return out
 }
 
 // ps is `ps -axo pid=,ppid=,etime=,command=` ("" when it fails).

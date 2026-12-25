@@ -655,10 +655,10 @@ export class HerdrService {
     /** Panes the sleep sweep found with a loop or goal of their own still going (keep-going.ts). */
     private goingOn = new Set<string>();
     /**
-     * Panes the sleep sweep last found busy (work left in the background,
-     * a session herdr has wrong), and when: tried again after
-     * SLEEP_BUSY_RETRY_MS, so the oldest busy chats don't take every turn
-     * and keep the ones behind them awake (Discord: JackL).
+     * Panes the sleep sweep last couldn't put asleep (work left in the
+     * background, a session herdr has wrong or doesn't name), and when: tried
+     * again after SLEEP_BUSY_RETRY_MS, so the oldest of them don't take every
+     * turn and keep the ones behind them awake (Discord: JackL).
      */
     private sleepBusy = new Map<string, number>();
     private readonly ongoing = new OngoingScan();
@@ -3926,8 +3926,10 @@ export class HerdrService {
                     this.sleepBusy.delete(c.pane.pane_id);
                     n++;
                 } catch (err) {
+                    // Whatever kept it awake, it keeps its turn from the others:
+                    // four chats that could never sleep took all four of every sweep.
+                    this.sleepBusy.set(c.pane.pane_id, now);
                     if (err instanceof HerdrRpcError && err.code === 'busy') {
-                        this.sleepBusy.set(c.pane.pane_id, now);
                         console.log(`[herdr] ${c.pane.pane_id} stays awake for now: ${err.message}`);
                         continue;
                     }

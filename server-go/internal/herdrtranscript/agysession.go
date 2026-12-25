@@ -589,6 +589,9 @@ type AgyScan struct {
 	Now    func() float64
 	Home   string
 	Getenv func(string) string
+	// Held is whether a process holds a lock on file (ok false: can't
+	// tell). nil: lsof is asked about every lock file.
+	Held func(file string) (held, ok bool)
 }
 
 func (s AgyScan) withDefaults() AgyScan {
@@ -597,6 +600,9 @@ func (s AgyScan) withDefaults() AgyScan {
 	}
 	if s.Run == nil {
 		s.Run = runAgyCommand
+		if s.Held == nil {
+			s.Held = lockHeld
+		}
 	}
 	if s.Proc == "" {
 		s.Proc = "/proc"
@@ -688,7 +694,7 @@ func AgyConversations(s AgyScan, processes func() []AgyPaneProcs) AgyLook {
 		agyLockScan.at = now
 		agyLockScan.mu.Unlock()
 		var found []string
-		if locks := agyPresenceLocks(AgyDataDirs(s.Home, s.Getenv)); len(locks) > 0 {
+		if locks := s.locksToAsk(agyPresenceLocks(AgyDataDirs(s.Home, s.Getenv)), pids); len(locks) > 0 {
 			for _, p := range ParseLsofPresence(s.Run("lsof", append([]string{"-Fpn", "--"}, locks...)...), nil) {
 				found = append(found, p.Key)
 			}
@@ -720,6 +726,38 @@ func AgyConversations(s AgyScan, processes func() []AgyPaneProcs) AgyLook {
 		}
 	}
 	return out
+}
+
+// locksToAsk is the presence locks lsof has to be asked about: the ones
+// somebody holds and none of pids (the agys known by name) has open. An agy
+// holds the lock of its conversation for as long as it runs, so the kernel
+// says in microseconds that nobody holds the rest; lsof went through every
+// file of every process on the Mac for the same answer, 0.2 s of CPU.
+func (s AgyScan) locksToAsk(locks, pids []string) []string {
+	if s.Held == nil || len(locks) == 0 {
+		return locks
+	}
+	known := map[string]bool{}
+	if len(pids) > 0 {
+		for _, line := range strings.Split(s.Run("lsof", "-a", "-p", strings.Join(pids, ","), "-d", "0-999", "-Fpn"), "\n") {
+			if m := agyPresenceRe.FindStringSubmatch(line); m != nil {
+				known[strings.ToLower(m[1])] = true
+			}
+		}
+	}
+	var ask []string
+	for _, file := range locks {
+		m := agyPresenceRe.FindStringSubmatch(file)
+		mine := m != nil && known[strings.ToLower(m[1])]
+		held, ok := s.Held(file)
+		if !ok || mine && !held {
+			return locks // it doesn't lock them after all, or nobody can tell
+		}
+		if held && !mine {
+			ask = append(ask, file)
+		}
+	}
+	return ask
 }
 
 // linuxPid is one pgrep pid on Linux: its pane from /proc/PID/environ, and

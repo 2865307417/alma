@@ -202,6 +202,19 @@ describe('background work keeps a chat awake', () => {
         expect(backgroundWork(ps.filter(p => p.pid < 110 || p.pid === 200), [100])).toEqual([]);
     });
 
+    it("Claude Code's git file watcher is not work, a dev server beside it is", () => {
+        const watched = parsePs(
+            [
+                '  100     50    02:00:05 claude --resume abc',
+                `  105    100       10:00 /bin/sh -c exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & wait $watcher sh /usr/bin/git -C /w fsmonitor--daemon run --ipc-threads=8`,
+                '  106    105       10:00 /usr/bin/git -C /w fsmonitor--daemon run --ipc-threads=8',
+                '  110    100       12:00 /bin/zsh -c pnpm dev',
+            ].join('\n')
+        );
+        expect(backgroundWork(watched, [100]).map(p => p.pid)).toEqual([110]);
+        expect(backgroundWork(watched.filter(p => p.pid !== 110), [100])).toEqual([]);
+    });
+
     it('a second foreground process is work the agent runs now', () => {
         const fg = parsePs('  100  50  02:00:05 omp\n  130  100  00:05 bash -c make test');
         expect(backgroundWork(fg, [130, 100]).map(p => p.pid)).toEqual([130]);

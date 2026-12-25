@@ -88,15 +88,15 @@ type SleepSweep struct {
 	awaitingAnswer []string
 	goingOn        []string
 	spawnedMissing map[string]float64
-	// sleepBusy: the chats the sweep last found busy (work left in the
-	// background, a session herdr has wrong), and when: tried again after
-	// SleepBusyRetryMS, so the oldest busy chats don't take every turn and
-	// keep the ones behind them awake (Discord: JackL).
+	// sleepBusy: the chats the sweep last couldn't put asleep (work left in
+	// the background, a session herdr has wrong or doesn't name), and when:
+	// tried again after SleepBusyRetryMS, so the oldest of them don't take
+	// every turn and keep the ones behind them awake (Discord: JackL).
 	sleepBusy map[string]float64
 }
 
-// SleepBusyRetryMS is how long the sweep leaves a chat it found busy
-// before trying it again.
+// SleepBusyRetryMS is how long the sweep leaves a chat it couldn't put
+// asleep before trying it again.
 const SleepBusyRetryMS = 10 * 60_000
 
 func yes(f func() bool) bool { return f == nil || f() }
@@ -162,7 +162,8 @@ func (w *SleepSweep) hold(list *[]string, id string) {
 	w.mu.Unlock()
 }
 
-// busyHeld is whether the sweep found the chat busy within SleepBusyRetryMS.
+// busyHeld is whether the sweep couldn't put the chat asleep within
+// SleepBusyRetryMS.
 func (w *SleepSweep) busyHeld(id string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -290,14 +291,17 @@ func (w *SleepSweep) Sweep() int {
 			continue
 		}
 		if err := c.SleepPane(id); err != nil {
+			// Whatever kept it awake, it keeps its turn from the others for
+			// SleepBusyRetryMS: four chats that could never sleep took all
+			// four turns of every sweep, and no other chat slept for days.
+			w.mu.Lock()
+			if w.sleepBusy == nil {
+				w.sleepBusy = map[string]float64{}
+			}
+			w.sleepBusy[id] = now
+			w.mu.Unlock()
 			var re *RPCError
 			if errors.As(err, &re) && re.Code == "busy" {
-				w.mu.Lock()
-				if w.sleepBusy == nil {
-					w.sleepBusy = map[string]float64{}
-				}
-				w.sleepBusy[id] = now
-				w.mu.Unlock()
 				c.logf("[herdr] %s stays awake for now: %s", id, re.Message)
 				continue
 			}

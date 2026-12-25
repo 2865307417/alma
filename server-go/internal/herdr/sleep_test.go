@@ -482,7 +482,7 @@ func TestSleepMirrorsNode(t *testing.T) {
 		"export const FOLLOWED_AWAKE_MS = 60 * 60_000;",
 		"const WAKING_METHODS = new Set(['agent.prompt', 'pane.send_text', 'pane.send_keys', 'pane.send_input', 'agent.send_keys', 'pane.run']);",
 		"const m = /^\\s*(\\d+)\\s+(\\d+)\\s+([\\d:-]+)\\s+(.*)$/.exec(line);",
-		"const HELPER = /\\bmcp\\b|mcp[-_]server|[-_]mcp\\b|language[-_]server|\\blsp\\b|caffeinate|statusline|code-mode-host|cua_node/i;",
+		"const HELPER = /\\bmcp\\b|mcp[-_]server|[-_]mcp\\b|language[-_]server|\\blsp\\b|caffeinate|statusline|code-mode-host|cua_node|fsmonitor--daemon run/i;",
 		"const WORKER = /__omp_worker_(?!subagent)|ipykernel/;",
 		"const SUBAGENT = /__omp_worker_subagent/;",
 		"const helper = underHelper || HELPER.test(c.command) || c.age > agent.age - graceS;",
