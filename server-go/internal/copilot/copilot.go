@@ -120,7 +120,7 @@ func (s *Service) saveToken(id, token string) error {
 	if err := s.ensureDir(); err != nil {
 		return err
 	}
-	return os.WriteFile(s.tokenPath(id), []byte(token), 0o644)
+	return authbase.WriteSecret(s.tokenPath(id), []byte(token))
 }
 
 func (s *Service) saveMeta(info *jsonx.Object, id string) error {
@@ -136,6 +136,7 @@ func (s *Service) accessToken(id string) *string {
 	if err != nil {
 		return nil
 	}
+	authbase.CloseSecret(s.tokenPath(id))
 	t := jsonx.DecodeUTF8(data)
 	return &t
 }

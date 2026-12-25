@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/yetone/alma/server-go/internal/authbase"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -360,5 +361,5 @@ func (a *LiveActivity) save() {
 	if err := os.MkdirAll(filepath.Dir(a.o.File), 0o755); err != nil {
 		return
 	}
-	_ = os.WriteFile(a.o.File, jsonx.Marshal(a.token), 0o644)
+	_ = authbase.WriteSecret(a.o.File, jsonx.Marshal(a.token))
 }

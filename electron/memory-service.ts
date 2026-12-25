@@ -437,11 +437,8 @@ export class MemoryService {
             `);
 
             // Insert first embedding
-            const firstEmbeddingJson = JSON.stringify(firstEmbedding);
-            this.sqlite.exec(`
-                INSERT INTO memory_embeddings (memory_id, embedding)
-                VALUES ('${allMemories[0].id}', '${firstEmbeddingJson}')
-            `);
+            const insertEmbedding = this.sqlite.prepare('INSERT INTO memory_embeddings (memory_id, embedding) VALUES (?, ?)');
+            insertEmbedding.run(allMemories[0].id, JSON.stringify(firstEmbedding));
 
             // Update progress for first memory
             this.rebuildProgress.current = 1;
@@ -475,13 +472,7 @@ export class MemoryService {
 
                 // Insert results into database (sequentially to avoid SQLite conflicts)
                 for (const result of results) {
-                    if (result) {
-                        const embeddingJson = JSON.stringify(result.embedding);
-                        this.sqlite!.exec(`
-                            INSERT INTO memory_embeddings (memory_id, embedding)
-                            VALUES ('${result.id}', '${embeddingJson}')
-                        `);
-                    }
+                    if (result) insertEmbedding.run(result.id, JSON.stringify(result.embedding));
                     completedCount++;
                     this.rebuildProgress.current = completedCount;
                     onProgress?.(this.rebuildProgress);
@@ -688,11 +679,7 @@ export class MemoryService {
         }
 
         // Insert embedding into vector table
-        const embeddingJson = JSON.stringify(embedding);
-        this.sqlite.exec(`
-            INSERT INTO memory_embeddings (memory_id, embedding)
-            VALUES ('${id}', '${embeddingJson}')
-        `);
+        this.sqlite.prepare('INSERT INTO memory_embeddings (memory_id, embedding) VALUES (?, ?)').run(id, JSON.stringify(embedding));
 
         return result;
     }
@@ -998,12 +985,7 @@ Prefer keeping the store clean: when the new memory adds no genuinely new inform
             .get();
 
         // Update embedding
-        const embeddingJson = JSON.stringify(embedding);
-        this.sqlite.exec(`
-            UPDATE memory_embeddings
-            SET embedding = '${embeddingJson}'
-            WHERE memory_id = '${id}'
-        `);
+        this.sqlite.prepare('UPDATE memory_embeddings SET embedding = ? WHERE memory_id = ?').run(JSON.stringify(embedding), id);
 
         return result;
     }
@@ -1015,7 +997,7 @@ Prefer keeping the store clean: when the new memory adds no genuinely new inform
         }
 
         // Delete from vector table first
-        this.sqlite.exec(`DELETE FROM memory_embeddings WHERE memory_id = '${id}'`);
+        this.sqlite.prepare('DELETE FROM memory_embeddings WHERE memory_id = ?').run(id);
 
         // Delete from memories table
         const result = this.db.delete(memories).where(eq(memories.id, id)).run();
@@ -1035,8 +1017,8 @@ Prefer keeping the store clean: when the new memory adds no genuinely new inform
         if (threadMemories.length === 0) return 0;
 
         // Delete from vector table
-        const ids = threadMemories.map(m => `'${m.id}'`).join(',');
-        this.sqlite.exec(`DELETE FROM memory_embeddings WHERE memory_id IN (${ids})`);
+        const deleteEmbedding = this.sqlite.prepare('DELETE FROM memory_embeddings WHERE memory_id = ?');
+        for (const m of threadMemories) deleteEmbedding.run(m.id);
 
         // Delete from memories table
         const result = this.db.delete(memories).where(eq(memories.threadId, threadId)).run();

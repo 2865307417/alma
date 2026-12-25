@@ -8,6 +8,7 @@ import { promisify } from 'util';
 import { networkFetch } from './network';
 import { findClaudeBinary } from './claude-cli-model';
 import { authEndpoint, authTesting, type GoBridgePost } from './auth-endpoint';
+import { closeSecretFile, writeSecretFile } from './secret-file';
 
 const execFileAsync = promisify(execFile);
 
@@ -827,7 +828,7 @@ class ClaudeSubscriptionService {
             const data = JSON.stringify(tokens);
 
             if (!safeStorage.isEncryptionAvailable()) {
-                await fs.promises.writeFile(this.tokenFilePath, data, 'utf8');
+                await writeSecretFile(this.tokenFilePath, data);
                 this.cachedTokens = tokens;
                 return;
             }
@@ -839,7 +840,7 @@ class ClaudeSubscriptionService {
                 await fs.promises.mkdir(dir, { recursive: true });
             }
 
-            await fs.promises.writeFile(this.tokenFilePath, encrypted);
+            await writeSecretFile(this.tokenFilePath, encrypted);
             this.cachedTokens = tokens;
         } catch (error) {
             console.error('[ClaudeSubscription] Failed to save tokens:', error);
@@ -854,6 +855,7 @@ class ClaudeSubscriptionService {
         try {
             await fs.promises.access(this.tokenFilePath);
             const data = await fs.promises.readFile(this.tokenFilePath);
+            await closeSecretFile(this.tokenFilePath);
 
             let jsonStr: string;
             if (!safeStorage.isEncryptionAvailable()) {

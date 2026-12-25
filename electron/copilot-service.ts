@@ -2,6 +2,7 @@ import { app, net, safeStorage } from './headless/electron-shim';
 import fs from 'fs';
 import path from 'path';
 import { authEndpoint, type GoBridgePost } from './auth-endpoint';
+import { closeSecretFile, writeSecretFile } from './secret-file';
 
 // GitHub OAuth configuration for Copilot
 const CONFIG = {
@@ -261,12 +262,12 @@ class CopilotService {
         const tokenPath = this.getAccountTokenPath(accountId);
 
         if (!safeStorage.isEncryptionAvailable()) {
-            await fs.promises.writeFile(tokenPath, accessToken, 'utf8');
+            await writeSecretFile(tokenPath, accessToken);
             return;
         }
 
         const encrypted = safeStorage.encryptString(accessToken);
-        await fs.promises.writeFile(tokenPath, encrypted);
+        await writeSecretFile(tokenPath, encrypted);
     }
 
     private async getAccountAccessToken(accountId: string): Promise<string | null> {
@@ -274,6 +275,7 @@ class CopilotService {
         try {
             await fs.promises.access(tokenPath);
             const data = await fs.promises.readFile(tokenPath);
+            await closeSecretFile(tokenPath);
 
             if (!safeStorage.isEncryptionAvailable()) {
                 return data.toString('utf8');

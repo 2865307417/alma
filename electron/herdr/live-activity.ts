@@ -192,7 +192,9 @@ export class HerdrLiveActivity {
                 return;
             }
             fs.mkdirSync(path.dirname(this.file), { recursive: true });
-            fs.writeFileSync(this.file, JSON.stringify(this.token));
+            // A push token: for this user's eyes only, also in a file an older version wrote.
+            if (fs.existsSync(this.file)) fs.chmodSync(this.file, 0o600);
+            fs.writeFileSync(this.file, JSON.stringify(this.token), { mode: 0o600 });
         } catch {
             /* the token only lasts this run */
         }

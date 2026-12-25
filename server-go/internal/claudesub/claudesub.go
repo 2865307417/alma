@@ -228,6 +228,7 @@ func (s *Service) stored() any {
 	if err != nil {
 		return nil
 	}
+	authbase.CloseSecret(s.tokenPath())
 	v, err := jsonx.Parse([]byte(jsonx.DecodeUTF8(data)))
 	if err != nil {
 		return nil
@@ -237,7 +238,7 @@ func (s *Service) stored() any {
 
 // save is saveTokens(): plaintext, as safeStorage is unavailable headless.
 func (s *Service) save(tokens any) error {
-	if err := os.WriteFile(s.tokenPath(), jsonx.Marshal(tokens), 0o644); err != nil {
+	if err := authbase.WriteSecret(s.tokenPath(), jsonx.Marshal(tokens)); err != nil {
 		log.Printf("[ClaudeSubscription] Failed to save tokens: %v", err)
 		return errors.New("Failed to save tokens")
 	}
