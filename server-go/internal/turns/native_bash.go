@@ -1482,7 +1482,7 @@ func (t *turn) nativeBash(ctx context.Context, b BashBridge, cfg *nodebridge.Tur
 		if toolCallID != "" {
 			extra["ALMA_TOOL_CALL_ID"] = toolCallID
 		}
-		if cfg.ChatID != "" {
+		if cfg.ChatID != "" && !t.sentFromApp() {
 			extra["ALMA_CHAT_ID"] = cfg.ChatID
 		}
 	}

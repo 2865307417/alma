@@ -2508,6 +2508,17 @@ func (t *turn) turnSource() string {
 	return ""
 }
 
+// sentFromApp reports whether the user sent this turn in the app: it is
+// known to name no source, as a channel's turn, a scheduled task's and one
+// that resumes the thread do. The thread may be a channel's all the same,
+// and what the turn sends goes to the conversation, not to that chat
+// (ALMA_CHAT_ID; Discord: fan). A turn whose source is not told is not.
+func (t *turn) sentFromApp() bool {
+	nt := t.p.NativeTools
+	told := t.p.GoEntered != nil || nt != nil && (nt.BashGate != nil || nt.AskUser != nil)
+	return told && t.turnSource() == ""
+}
+
 // isChannelTurn reports whether this turn belongs to an external channel
 // conversation (either by its source or by a channel_mappings row).
 func (t *turn) isChannelTurn() bool {

@@ -130,7 +130,8 @@ function describeConnectError(err, url = BASE_URL) {
     return lines.join('\n');
 }
 
-async function api(method, path, body) {
+// hint: what else to try, said after a request that failed.
+async function api(method, path, body, hint) {
     const headers = { 'Content-Type': 'application/json' };
     if (process.env.ALMA_TURN_TOKEN) headers['X-Alma-Turn-Token'] = process.env.ALMA_TURN_TOKEN;
     if (process.env.ALMA_TOOL_CALL_ID) headers['X-Alma-Tool-Call-Id'] = process.env.ALMA_TOOL_CALL_ID;
@@ -146,6 +147,7 @@ async function api(method, path, body) {
         if (!resp.ok) {
             const text = await resp.text().catch(() => '');
             console.error(`Error: HTTP ${resp.status} ${resp.statusText}${text ? ' — ' + text : ''}`);
+            if (hint) console.error(hint);
             process.exit(1);
         }
         const ct = resp.headers.get('content-type') || '';
@@ -12782,7 +12784,7 @@ Without --squad: the squad for this folder, or the only one.`;
             console.error('       alma send widget "/absolute/path/widget.html" [title]   (a live page in the herdr chat)');
             console.error('       alma send text [--platform weixin|telegram|discord|feishu|lark|dingtalk] [--chat <chatId>] "<text>"   (the text as is)');
             console.error('       alma send voice [--thread <threadId>] --text "words to say"   (read out with your voice, GUI threads)');
-            console.error('Reads ALMA_CHAT_ID / ALMA_THREAD_ID from environment (set automatically by Alma during tool execution).');
+            console.error('Goes to the chat the message came from: the Alma conversation, or the channel (ALMA_THREAD_ID / ALMA_CHAT_ID, set by Alma during tool execution).');
             process.exit(1);
         }
 
@@ -12905,6 +12907,17 @@ Without --squad: the squad for this folder, or the only one.`;
             process.exit(1);
         }
 
+        // A channel can be out of reach (its upload server, the bridge) while the
+        // conversation is not: say which one failed, and the way round it.
+        const failedHint = [
+            `❌ Could not send ${subcmd} to ${targetMode === 'chat' ? `the channel chat ${chatId}` : `thread ${threadId}`}.`,
+            ...(targetMode === 'chat' && threadId ? [`   To show it in the Alma conversation instead: alma send ${subcmd} --thread ${threadId} "${actualFilePath}"`] : []),
+        ].join('\n');
+        const sayFailed = (why) => {
+            console.error('Failed:', why);
+            console.error(failedHint);
+            process.exit(1);
+        };
         try {
             const targetId = targetMode === 'chat' ? chatId : threadId;
             const targetEndpoint = targetMode === 'chat' ? `/api/chat/${chatId}/${endpoint}` : `/api/threads/${threadId}/${threadVideo ? 'send-photo' : endpoint}`;
@@ -12919,16 +12932,14 @@ Without --squad: the squad for this folder, or the only one.`;
                 if (process.env.ALMA_MESSAGE_ID) body.messageId = process.env.ALMA_MESSAGE_ID;
                 if (process.env.ALMA_TOOL_CALL_ID) body.toolCallId = process.env.ALMA_TOOL_CALL_ID;
             }
-            const result = await api('POST', targetEndpoint, body);
+            const result = await api('POST', targetEndpoint, body, failedHint);
             if (result?.ok || result?.messageId) {
                 console.log(`✅ Sent ${subcmd} to ${targetMode} ${targetId}`);
             } else {
-                console.error('Failed:', result?.error || result?.description || 'unknown error');
-                process.exit(1);
+                sayFailed(result?.error || result?.description || 'unknown error');
             }
         } catch (err) {
-            console.error('❌ Send failed:', err.message || err);
-            process.exit(1);
+            sayFailed(err.message || err);
         }
         return;
     }
