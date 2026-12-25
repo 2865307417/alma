@@ -458,7 +458,11 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
     private var sideInsets = ChatView.SideInsets()
     private var hasMeasuredSideInsets = false
     private var lastAppliedHorizontalSide = ChatView.SideInsets()
+    /// The room the page asks for under the last line, for the capsule that
+    /// says the turn runs, and the room there is: once the turn is over it
+    /// goes only as far as the page stays put without it (giveBackRoom).
     private var statusExtraBottomInset: CGFloat = 0
+    private var statusRoom: CGFloat = 0
 
     // Sent-exchange hold (non-personal chats)
     private var holdTail = false
@@ -546,6 +550,7 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         railGrip?.attach(collectionView)
         syncTouchRipplesAttachment(stillWaterChanged: false)
         applyAdditionalSafeAreaInsets()
+        statusRoom = statusExtraBottomInset
         syncBottomContentInset(animated: false)
         if !items.isEmpty {
             var snap = NSDiffableDataSourceSnapshot<ChatListSection, ChatListItem>()
@@ -965,7 +970,6 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
 
     func apply(from view: ChatCollectionView) {
         let prevRows = self.rows
-        let prevStatusExtra = self.statusExtraBottomInset
         let prevStillWater = self.stillWater
         let prevThreadId = self.threadId
 
@@ -1044,8 +1048,11 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         syncTouchRipplesAttachment(stillWaterChanged: prevStillWater != view.stillWater)
 
         invalidateHorizontalLayoutIfNeeded()
-        if prevStatusExtra != view.statusExtraBottomInset {
+        if statusRoom < statusExtraBottomInset {
+            statusRoom = statusExtraBottomInset
             syncBottomContentInset(animated: false)
+        } else {
+            giveBackRoom()
         }
 
         // Detect prepended history (same old first message now shifted down)
@@ -1415,17 +1422,67 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
 
     private func syncBottomContentInset(animated: Bool) {
         guard isViewLoaded else { return }
-        let targetBottom = statusExtraBottomInset + holdExtraInset
+        let targetBottom = statusRoom + holdExtraInset
         guard abs(collectionView.contentInset.bottom - targetBottom) > 0.5 else { return }
         let apply = {
             self.collectionView.contentInset.bottom = targetBottom
-            self.collectionView.verticalScrollIndicatorInsets.bottom = self.statusExtraBottomInset
+            self.collectionView.verticalScrollIndicatorInsets.bottom = self.statusRoom
         }
         if animated {
             UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: apply)
         } else {
             apply()
         }
+    }
+
+    /// Lets go of the room the capsule had, now that the turn is over. The
+    /// last words are still coming out then, and the time under the reply
+    /// comes in: given back at once, the page fell by the whole room in one
+    /// frame and rose again with them (postmortem/514). So what comes takes
+    /// the room's place, and what it leaves goes when the reader scrolls
+    /// off the end or the next turn has it.
+    private func giveBackRoom() {
+        guard statusRoom > statusExtraBottomInset, isViewLoaded else { return }
+        let inset = collectionView.adjustedContentInset
+        let bare = max(-inset.top, collectionView.contentSize.height + inset.bottom - statusRoom - collectionView.bounds.height)
+        // A page that follows is at its end or on its way there.
+        let end = max(-lastAdjustedTop, lastContentHeight + lastAdjustedBottom - lastBoundsHeight)
+        let left = max(statusExtraBottomInset, Self.roomLeft(statusRoom, rest: follow ? end : collectionView.contentOffset.y, end: bare))
+        guard statusRoom - left > 0.5 else { return }
+        // Ours, not a new frame around the page: what grew still glides.
+        lastAdjustedBottom -= statusRoom - left
+        let y = collectionView.contentOffset.y
+        statusRoom = left
+        syncBottomContentInset(animated: false)
+        stayPut(y - collectionView.contentOffset.y)
+    }
+
+    /// A row that starts above the page and grows is met by UIKit: it moves
+    /// the page on by as much, animated. Taking the room back takes that
+    /// move back but not its animation, which then ran from where the page
+    /// had never been: down by the whole of it, and up again. The same
+    /// animation the other way leaves the page where it is.
+    private func stayPut(_ back: CGFloat) {
+        guard back > 0.5 else { return }
+        let layer = collectionView.layer
+        for key in layer.animationKeys() ?? [] where key.hasPrefix("bounds.origin") {
+            // Not begun: added in this very pass, for this move.
+            guard let move = layer.animation(forKey: key) as? CABasicAnimation, move.isAdditive, move.beginTime == 0,
+                  let from = (move.fromValue as? NSValue)?.cgPointValue, from.y < 0,
+                  let other = move.copy() as? CABasicAnimation else { continue }
+            other.fromValue = NSValue(cgPoint: CGPoint(x: 0, y: min(back, -from.y)))
+            // UIKit is told of the end of its own, not of this one's.
+            other.delegate = nil
+            other.isRemovedOnCompletion = true
+            layer.add(other, forKey: nil)
+            return
+        }
+    }
+
+    /// What of `room` a page resting at `rest` still needs in order to stay
+    /// there, when it would end at `end` with none.
+    nonisolated static func roomLeft(_ room: CGFloat, rest: CGFloat, end: CGFloat) -> CGFloat {
+        min(room, max(0, rest - end))
     }
 
     // MARK: - Scroll Geometry & Layout Pass
@@ -1461,6 +1518,7 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         isAdjustingLayout = true
         defer { isAdjustingLayout = false }
 
+        giveBackRoom()
         let contentH = collectionView.contentSize.height
         let boundsH = collectionView.bounds.height
         let topInset = collectionView.adjustedContentInset.top
@@ -1793,7 +1851,8 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
                 if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
                 guard self.follow, !self.isUserDragging else { return }
                 self.collectionView.layoutIfNeeded()
-                self.pinToActiveTarget(animated: false)
+                // The last lines may be gliding in: not cut short.
+                self.followActiveTarget(glide: true)
             }
             self.releaseHoldIfReady(animated: !UIAccessibility.isReduceMotionEnabled)
         }
@@ -1805,7 +1864,13 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         pinToBubble = false
         holdTail = false
         heldUserSendKey = nil
+        // Nothing held (a long reply): the page is at its end already.
+        guard holdExtraInset > 0 else {
+            followActiveTarget(glide: animated)
+            return
+        }
         holdExtraInset = 0
+        statusRoom = statusExtraBottomInset
         syncBottomContentInset(animated: animated)
         setOffsetSafely(maxOffsetY, animated: animated)
     }
@@ -1828,6 +1893,7 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         cellFooterPayloads.removeAll()
         setFollow(true)
         setAtBottom(true)
+        statusRoom = statusExtraBottomInset
         syncBottomContentInset(animated: false)
     }
 
@@ -1954,6 +2020,7 @@ final class ChatCollectionViewController: UIViewController, UICollectionViewDele
         ahead.moved(to: scrollView.contentOffset.y, scrolled: true)
         isUserDragging = false
         setDragging(false)
+        giveBackRoom()
         if railHeld { return }
         let dist = maxOffsetY - scrollView.contentOffset.y
         if dist <= Self.atVeryEndSlack && !follow && resizeAnchor.mayEngageFollow(Date()) {

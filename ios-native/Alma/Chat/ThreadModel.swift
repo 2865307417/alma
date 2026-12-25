@@ -134,6 +134,8 @@ final class ThreadModel {
     /// A send with no computer plays a made-up turn instead of failing:
     /// a pause, then a reply streamed a few words at a time.
     var devTurn = false
+    /// What `devTurn` streams after a send, instead of its few words.
+    @ObservationIgnored var devReply: String?
     #endif
     /// A user message being rewritten in the composer; sending replaces it
     /// as a new version and regenerates everything after it.
@@ -1933,6 +1935,13 @@ private extension TimeInterval {
 extension ThreadModel {
     /// A fixed conversation, mid-turn, with no Mac behind it (DevDesignSurface).
     private func devPlayTurn() {
+        if let devReply {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                await DevBenchScript.stream(devReply, burst: false, into: self)
+            }
+            return
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
             let id = "dev-reply-\(sendTick)"
