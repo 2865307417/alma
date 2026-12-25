@@ -9,6 +9,8 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Long images (ecab774a, src/components/ai-elements/image-slices.ts).
@@ -99,7 +101,7 @@ type d1ImagePart struct {
 // as planned, each part drawn at its size and encoded JPEG q90, with a
 // 80px object-cover thumbnail for its chip.
 func d1CompressSlices(data []byte) ([]d1ImagePart, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := ui.DecodeUpright(data)
 	if err != nil {
 		return nil, err
 	}

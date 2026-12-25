@@ -104,6 +104,21 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	return s, nil
 }
 
+// DecodeUpright is image.Decode for a picture that is edited or sent on: a
+// JPEG photo comes back the way it is to show, as its EXIF orientation says,
+// for an encoder writes the pixels and leaves the orientation behind.
+func DecodeUpright(data []byte) (image.Image, string, error) {
+	img, format, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", err
+	}
+	if o := exifOrientation(data); o > 1 {
+		s := orient(scene.NewImage(img), o)
+		return &image.RGBA{Pix: s.Pix, Stride: 4 * s.W, Rect: image.Rect(0, 0, s.W, s.H)}, format, nil
+	}
+	return img, format, nil
+}
+
 // Update shows img in place of the bitmap's picture, for one that changes
 // as video does: the GPU keeps the bitmap's texture and uploads the new
 // pixels, where a new Bitmap a frame would make a texture each, and keep

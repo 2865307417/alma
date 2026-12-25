@@ -765,7 +765,7 @@ func gwMermaidInstruction(regions []gwRegion, note, src string) string {
 // gwFlatten is ImageAnnotator.flatten: the image at canvas size with the
 // marks and badges burnt in (no selection box), as a PNG.
 func gwFlatten(data []byte, an *gwAnno, regions []gwRegion) ([]byte, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := ui.DecodeUpright(data)
 	if err != nil {
 		return nil, errors.New("Failed to flatten annotations")
 	}

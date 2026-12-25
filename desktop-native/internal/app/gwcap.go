@@ -687,7 +687,7 @@ func gwcLoadWallpaper() image.Image {
 	if err != nil {
 		return nil
 	}
-	img, _, err := image.Decode(bytes.NewReader(b))
+	img, _, err := ui.DecodeUpright(b)
 	if err != nil {
 		return nil
 	}
@@ -744,7 +744,7 @@ func gwcStoreWallpaper(src string) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	img, _, err := image.Decode(bytes.NewReader(b))
+	img, _, err := ui.DecodeUpright(b)
 	if err != nil {
 		return nil, errors.New("wallpaper-read-failed")
 	}

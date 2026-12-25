@@ -294,7 +294,7 @@ func (s *gwState) dropThumb(key string, pic *gwPic) {
 // bytes on the CPU (ui.Bitmap.ReleasePixels), the GPU its texture: the
 // gallery's 160 decoded thumbnails held some 50 MB of the heap otherwise.
 func gwShrink(b []byte, maxW, maxH int) (ui.ImageSource, float32, float32, error) {
-	img, _, err := image.Decode(bytes.NewReader(b))
+	img, _, err := ui.DecodeUpright(b)
 	if err != nil {
 		src, err2 := ui.DecodeImage(b)
 		if err2 != nil {

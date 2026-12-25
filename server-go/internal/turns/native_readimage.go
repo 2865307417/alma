@@ -17,7 +17,6 @@ package turns
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/binary"
 	"image"
 	"image/color"
 	"image/draw"
@@ -32,6 +31,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/yetone/alma/server-go/ai/jsjson"
+	"github.com/yetone/alma/server-go/internal/upright"
 )
 
 const (
@@ -155,63 +155,5 @@ func imageTurnedByExif(b []byte) bool {
 	if len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP" {
 		return bytes.Contains(b[12:], []byte("EXIF"))
 	}
-	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
-		return false
-	}
-	for i := 2; i+4 <= len(b); {
-		if b[i] != 0xff {
-			return false
-		}
-		marker := b[i+1]
-		if marker == 0xff {
-			i++
-			continue
-		}
-		if marker == 0xda || marker == 0xd9 {
-			return false
-		}
-		n := int(binary.BigEndian.Uint16(b[i+2:]))
-		if n < 2 || i+2+n > len(b) {
-			return false
-		}
-		seg := b[i+4 : i+2+n]
-		if marker == 0xe1 && len(seg) >= 6 && string(seg[:6]) == "Exif\x00\x00" {
-			if o := tiffOrientation(seg[6:]); o > 1 {
-				return true
-			}
-		}
-		i += 2 + n
-	}
-	return false
-}
-
-// tiffOrientation is IFD0's Orientation tag (0 for none).
-func tiffOrientation(t []byte) int {
-	if len(t) < 8 {
-		return 0
-	}
-	var bo binary.ByteOrder
-	switch string(t[:2]) {
-	case "II":
-		bo = binary.LittleEndian
-	case "MM":
-		bo = binary.BigEndian
-	default:
-		return 0
-	}
-	off := int(bo.Uint32(t[4:]))
-	if off < 8 || off+2 > len(t) {
-		return 0
-	}
-	count := int(bo.Uint16(t[off:]))
-	for k := 0; k < count; k++ {
-		e := off + 2 + k*12
-		if e+12 > len(t) {
-			return 0
-		}
-		if bo.Uint16(t[e:]) == 0x0112 {
-			return int(bo.Uint16(t[e+8:]))
-		}
-	}
-	return 0
+	return upright.Orientation(b) > 1
 }

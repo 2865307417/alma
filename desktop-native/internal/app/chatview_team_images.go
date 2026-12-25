@@ -238,7 +238,7 @@ func cvTeamUploadImage(a *App, client *api.Client, f cvTeamFileIn) (*api.CVTeamS
 }
 
 func cvTeamShrink(b []byte) ([]byte, error) {
-	src, _, err := image.Decode(bytes.NewReader(b))
+	src, _, err := ui.DecodeUpright(b)
 	if err != nil {
 		return nil, cvTeamErr(i18n.T("team.images.readFailed", ""))
 	}
@@ -659,7 +659,7 @@ func (a *App) cvTeamLightboxCopy(st *cvTeamState, data []byte) {
 	go func() {
 		b := data
 		if !bytes.HasPrefix(b, []byte("\x89PNG")) {
-			img, _, err := image.Decode(bytes.NewReader(data))
+			img, _, err := ui.DecodeUpright(data)
 			if err != nil {
 				a.update(func() { a.mxLbFailed(true) })
 				return

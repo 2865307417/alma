@@ -250,7 +250,7 @@ func (a *App) cmpRemoveAtt(key, id string) {
 // canvas drawImage's smoothing approximates) and encodes JPEG q80; it
 // also returns a 80px thumbnail for the chip (size-10 at 2x).
 func cmpCompress(data []byte) ([]byte, image.Image, error) {
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, _, err := ui.DecodeUpright(data)
 	if err != nil {
 		return nil, nil, err
 	}

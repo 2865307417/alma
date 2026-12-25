@@ -28,6 +28,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/upright"
 )
 
 type stagedFile struct {
@@ -301,7 +302,7 @@ func Thumbnail(file, out string, size int) string {
 	if err != nil {
 		return ""
 	}
-	img, _, err := image.Decode(bytes.NewReader(raw))
+	img, _, err := upright.Decode(raw)
 	if err != nil {
 		return ""
 	}

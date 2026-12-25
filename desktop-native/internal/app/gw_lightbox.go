@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"image"
 	"image/png"
 	"net/http"
 	"os"
@@ -493,7 +492,7 @@ func (a *App) gwLbCopy(data []byte) {
 	go func() {
 		b := data
 		if !bytes.HasPrefix(b, []byte("\x89PNG")) {
-			img, _, err := image.Decode(bytes.NewReader(data))
+			img, _, err := ui.DecodeUpright(data)
 			if err != nil {
 				a.update(func() { a.mxGwLbFailed(true) })
 				return
