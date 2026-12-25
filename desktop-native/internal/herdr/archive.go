@@ -8,6 +8,7 @@ package herdr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -105,6 +106,35 @@ func (s *Store) Archive(ctx context.Context) ([]ArchivedChat, error) {
 	chats := parseArchived(jobj(r.JSON)["chats"])
 	s.update(func(st *State) { st.Archived = len(chats) })
 	return chats, nil
+}
+
+// ErrNoArchiveSearch: the computer's Alma is from before past chats could
+// be searched by what was said in them.
+var ErrNoArchiveSearch = errors.New("herdr: that computer can't search past chats")
+
+// SearchArchive looks for the words of q in what was said in the past chats
+// with these ids: each found chat's id with its newest message that holds
+// them all. cut says that not everything was read.
+func (s *Store) SearchArchive(ctx context.Context, q string, ids []string) (said map[string]string, cut bool, err error) {
+	r, err := s.Backend.Post(ctx, "/api/herdr/archive/search", map[string]any{"q": q, "ids": ids})
+	if err != nil {
+		return nil, false, err
+	}
+	if r.Status == http.StatusNotFound {
+		return nil, false, ErrNoArchiveSearch
+	}
+	if err := archiveErr(r); err != nil {
+		return nil, false, err
+	}
+	hits, _ := jobj(r.JSON)["hits"].([]any)
+	said = make(map[string]string, len(hits))
+	for _, h := range hits {
+		if m := jobj(h); jstr(m, "id") != "" {
+			said[jstr(m, "id")] = jstr(m, "snippet")
+		}
+	}
+	cut, _ = jobj(r.JSON)["cut"].(bool)
+	return said, cut, nil
 }
 
 // ArchivePane archives the chat in a pane: its tab closes, and it goes on

@@ -3,6 +3,7 @@ package herdr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,5 +137,40 @@ func TestArchiveOldHost(t *testing.T) {
 	}
 	if Archivable("gemini") || Archivable("") {
 		t.Error("gemini archivable")
+	}
+}
+
+func TestSearchArchive(t *testing.T) {
+	var got map[string]any
+	answer, status := `{"hits":[{"id":"b","snippet":"the redirect loops"},{"snippet":"no id"}],"cut":true}`, 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/herdr/archive/search" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		got = nil
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(answer))
+	}))
+	t.Cleanup(srv.Close)
+	s := NewStore(BackendFor(LocalHostID, srv.URL, ""))
+	ctx := context.Background()
+
+	said, cut, err := s.SearchArchive(ctx, "redirect", []string{"a", "b"})
+	if err != nil || !cut || len(said) != 1 || said["b"] != "the redirect loops" {
+		t.Fatalf("said %v, cut %v, err %v", said, cut, err)
+	}
+	if ids, _ := got["ids"].([]any); got["q"] != "redirect" || len(ids) != 2 || ids[1] != "b" {
+		t.Fatalf("asked %v", got)
+	}
+
+	// An Alma from before the search has no such route.
+	answer, status = "Cannot POST /api/herdr/archive/search", 404
+	if _, _, err := s.SearchArchive(ctx, "redirect", nil); !errors.Is(err, ErrNoArchiveSearch) {
+		t.Fatalf("404: %v", err)
+	}
+	answer, status = `{"error":{"code":"busy","message":"Try again."}}`, 500
+	if _, _, err := s.SearchArchive(ctx, "redirect", nil); err == nil || err.Error() != "Try again." {
+		t.Fatalf("500: %v", err)
 	}
 }

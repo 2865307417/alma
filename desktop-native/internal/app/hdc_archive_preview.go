@@ -44,7 +44,11 @@ type hdsArchPreview struct {
 	settings     *herdr.AgentSettings
 	home         string
 	reopenErr    string
-	ps           *hdcPaneSt
+	// seek is how many earlier pages may still be read for seekQ, the
+	// words the preview was opened at (hds_archive_search.go).
+	seek  int
+	seekQ string
+	ps    *hdcPaneSt
 }
 
 // hdsArchiveOpenPreview closes the Past chats dialog and opens ch in the
@@ -279,6 +283,7 @@ func (a *App) hdsArchivePreview(c *ui.Context, p *theme.Palette, sel hdsSel, arc
 	a.hdcLeave() // stop live chat socket while reading an archived chat
 	pv := a.hdsArchivePreviewSync(sel, archiveID)
 	ps := pv.ps
+	a.hdsArchiveFindHit(pv)
 
 	ui.Column(c.Key("hdc-arch-root-" + archiveID)).Grow(1).FillWidth().FillHeight().MinHeight(0).MinWidth(0).Children(func() {
 		a.hdsArchivePreviewHeader(c, p, sel, pv)
@@ -402,7 +407,7 @@ func (a *App) hdsArchivePreviewBody(c *ui.Context, p *theme.Palette, sel hdsSel,
 	spans := hdcStepsSpans(items, 0, len(items))
 
 	sc := &ps.scroll
-	ps.atBottom = sc.MaxY-sc.Y <= hdcBottomSlack
+	ps.atBottom = sc.MaxY-sc.Y <= hdcBottomSlack || pv.seek > 0 // read from its end, whatever has loaded
 	first := ""
 	if len(items) > 0 {
 		first = items[0].ID
@@ -428,7 +433,7 @@ func (a *App) hdsArchivePreviewBody(c *ui.Context, p *theme.Palette, sel hdsSel,
 	if a.find.open && a.find.reveal {
 		pv.scrolledInit = true
 	}
-	if !pv.scrolledInit && pv.phase == "ready" && len(items) > 0 && ps.anchor == nil {
+	if !pv.scrolledInit && pv.seek == 0 && pv.phase == "ready" && len(items) > 0 && ps.anchor == nil {
 		sc.Y = math.MaxFloat32
 		if sc.MaxY > 0 || (pv.initFrames > 0 && sc.Bounds(c).H > 0) {
 			pv.scrolledInit = true
@@ -546,6 +551,7 @@ func (a *App) hdsArchivePreviewBody(c *ui.Context, p *theme.Palette, sel hdsSel,
 			})
 			a.hdcToBottom(c, p, ps, false)
 			a.hdcFindBar(c, p, ps, items)
+			a.hdsArchiveSeek(sel.Store, pv)
 		})
 	})
 

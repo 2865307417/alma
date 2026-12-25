@@ -34,6 +34,7 @@ type hdsArchive struct {
 	list []herdr.ArchivedChat
 	busy map[string]bool // chats being reopened or forgotten
 	prev hdsArchPreview  // read-only history preview (hdc_archive_preview.go)
+	find hdsArchSearch   // the search field (hds_archive_search.go)
 }
 
 // hdsArchivablePane is the pane a tab's Archive acts on: the tab's only
@@ -92,14 +93,19 @@ func (a *App) hdsOpenArchive(sel hdsSel) {
 		return
 	}
 	s := &a.hds.arch
+	ws := ""
+	if w := a.hdsProjectOf(sel); w != nil {
+		ws = w.ID
+	}
+	// Back from a chat's preview, the search it was found by still stands.
+	if _, _, back := herdr.ArchivePreviewRoute(a.cvRoute()); !back || s.store != sel.Store || s.ws != ws {
+		s.find.reset()
+	}
 	if s.store != sel.Store {
 		s.list, s.loaded, s.err = nil, false, ""
 	}
-	s.open, s.store, s.host = true, sel.Store, sel.Host.ID
-	s.ws = ""
-	if w := a.hdsProjectOf(sel); w != nil {
-		s.ws = w.ID
-	}
+	s.open, s.store, s.host, s.ws = true, sel.Store, sel.Host.ID, ws
+	s.find.focus = true
 	a.hdsArchiveLoad()
 }
 
@@ -342,6 +348,9 @@ func (a *App) hdsArchiveDialog(c *ui.Context, p *theme.Palette, sel hdsSel) {
 	if open && s.loaded && !s.loading && sel.State.Archived != s.count {
 		a.hdsArchiveLoad() // archived or reopened elsewhere
 	}
+	if !open {
+		s.find.pause()
+	}
 	closeIt := func() { s.open = false }
 	msgDialog(c, p, "hds-archive", &s.pres, open, closeIt, 460, func() {
 		var w *herdr.Workspace
@@ -355,6 +364,7 @@ func (a *App) hdsArchiveDialog(c *ui.Context, p *theme.Palette, sel hdsSel) {
 		g4DlgHeader(c, p, i18n.T("herdr.archive.title", "Past chats"), desc)
 		ui.Column(c).Gap(9.75).Padding(0, 16.25).Children(func() {
 			a.hdsArchiveList(c, p, open, w, &sel.State.Snapshot)
+			a.hdsArchiveNote(c, p)
 			if s.err != "" {
 				g4Xs(c, s.err, p.Destructive)
 			}
@@ -384,9 +394,36 @@ func (a *App) hdsArchiveList(c *ui.Context, p *theme.Palette, open bool, w *herd
 		g4Sm(c, msg, p.MutedForeground).Padding(9.75, 0)
 		return
 	}
+	var chats []herdr.ArchivedChat
+	for _, g := range groups {
+		chats = append(chats, g.chats...)
+	}
+	f := &s.find
+	if len(chats) >= hdsArchSearchFrom || f.q != "" {
+		a.hdsArchiveField(c, p)
+		if open {
+			a.hdsArchiveSearch(c, chats)
+		}
+		groups = f.filter(groups, w == nil)
+	} else if f.typed != "" || f.focus {
+		f.reset() // too few chats are left for a field
+	}
 	now := time.Now().UnixMilli()
 	list := ui.Scroll(c.Key("arch-list")).FillWidth().MaxHeight(340).Margin(3.25, -6.5, 0, -6.5)
+	if f.typed == "" {
+		f.listH = list.LayoutBounds().H
+	} else if f.listH > 0 {
+		list.Height(f.listH) // the dialog keeps its size while its list narrows
+	}
 	list.Children(func() {
+		if len(groups) == 0 {
+			msg := i18n.T("commandPalette.noResults", "No results found.")
+			if f.busy {
+				msg = i18n.T("herdr.archive.searching", "Searching…")
+			}
+			g4Sm(c, msg, p.MutedForeground).Padding(6.5)
+			return
+		}
 		ui.Column(c.Key("arch-in")).FillWidth().Gap(1.625).Children(func() {
 			for i, g := range groups {
 				if w == nil {
@@ -473,10 +510,18 @@ func (a *App) hdsArchiveItem(c *ui.Context, p *theme.Palette, ch herdr.ArchivedC
 			ui.Text(c, ch.Name()).FontSize(textSm).LineHeight(lhSm).TextColor(p.Foreground).TextAlign(ui.Start).MaxLines(1).Ellipsis("…")
 			// The workspace is the heading above it, or the dialog's.
 			meta := hdsShortTime(ch.ArchivedAt.UnixMilli(), now)
-			g4Xs(c, meta, p.MutedForeground).MaxLines(1).Ellipsis("…")
+			ui.Row(c).FillWidth().MinWidth(0).Gap(6.5).Children(func() {
+				at := g4Xs(c, meta, p.MutedForeground).Shrink(0).MaxLines(1).Ellipsis("…")
+				if said := s.find.said[ch.ID]; said != "" {
+					at.LineHeight(lhXs) // on the words' line
+					ui.Column(c.Key("said")).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+						palSnippet(c, p, said, s.find.typed)
+					})
+				}
+			})
 		})
 		if preview.Clicked() && open {
-			a.hdsArchiveOpenPreview(ch)
+			a.hdsArchiveOpenHit(ch)
 		}
 		if g4Btn(c.Key("reopen"), p, g4B{v: g4Outline, sm: true, icon: artGIArchiveRestore,
 			label: i18n.T("herdr.archive.reopen", "Reopen"), disabled: busy}).Clicked() && open {

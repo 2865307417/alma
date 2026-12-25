@@ -254,6 +254,13 @@ var hdcE2EKeys bool
 // socket says the host has archived chats (hds_archive.go).
 var hdcFakeArchive string
 
+// hdcFakeArchiveSearch answers POST /api/herdr/archive/search from its body,
+// hdcFakeArchiveChat GET /api/herdr/archive/chat.
+var (
+	hdcFakeArchiveSearch func(body string) string
+	hdcFakeArchiveChat   string
+)
+
 // hdcFakeDeleted holds the body of the last POST /api/herdr/delete.
 var hdcFakeDeleted atomic.Value
 
@@ -312,6 +319,11 @@ func hdcFakeSidebar(t *testing.T) func(*http.ServeMux) {
 				body, _ := io.ReadAll(r.Body)
 				hdcFakeDeleted.Store(string(body))
 				w.Write([]byte(`{"ok":true,"removed":[]}`))
+			case strings.HasSuffix(r.URL.Path, "/archive/search") && hdcFakeArchiveSearch != nil:
+				body, _ := io.ReadAll(r.Body)
+				w.Write([]byte(hdcFakeArchiveSearch(string(body))))
+			case strings.HasSuffix(r.URL.Path, "/archive/chat") && hdcFakeArchiveChat != "":
+				w.Write([]byte(hdcFakeArchiveChat))
 			case strings.HasSuffix(r.URL.Path, "/archive") && hdcFakeArchive != "":
 				w.Write([]byte(hdcFakeArchive))
 			default:
@@ -486,8 +498,9 @@ func hdcE2ESetup(t *testing.T, dark bool) *hdcE2E {
 			if hdcE2EChrome {
 				a.gwmChrome(c, pl) // the window's own buttons, as view.go draws them
 			}
-			// The herdr sidebar, on the chat shown: the whole window.
-			if sel := a.hdsSelected(); sel.Host != nil && hdsActivePane(sel, a.cvRoute()) != e.cur {
+			// The herdr sidebar, on the chat shown: the whole window. With no
+			// cur the route is the test's own.
+			if sel := a.hdsSelected(); sel.Host != nil && e.cur != "" && hdsActivePane(sel, a.cvRoute()) != e.cur {
 				route := herdr.PaneRoute(sel.Host.ID, e.cur)
 				a.post(func() { a.hdsReplace(route) })
 			}

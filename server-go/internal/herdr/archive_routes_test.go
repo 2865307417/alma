@@ -396,6 +396,24 @@ func TestArchiveChatPreviewRoutes(t *testing.T) {
 		t.Fatalf("past session preview = %s", js(pastGot))
 	}
 
+	// Searching what was said (archive_search.go): the agent's words and
+	// the user's, not a command's or its output's, in the order of the list.
+	search := func(body, want string) {
+		t.Helper()
+		wantJSON(t, routetest.Obj(t, reg, "POST", "/api/herdr/archive/search", body, 200), want)
+	}
+	search(`{"q":"EXPIRY token"}`, `{"hits":[{"id":`+js(claudeID)+`,"snippet":"Review conclusion: token expiry check looks solid."}],"cut":false}`)
+	search(`{"q":"checkToken"}`, `{"hits":[],"cut":false}`)
+	search(`{"q":"sqlite"}`, `{"hits":[{"id":`+js(PastID("claude", pastSID))+`,"snippet":"Audit SQLite indexes"}],"cut":false}`)
+	both := routetest.Obj(t, reg, "POST", "/api/herdr/archive/search", `{"q":"looks"}`, 200)
+	if l := asAnyList(both.Val("hits")); len(l) != 2 {
+		t.Fatal(js(both))
+	}
+	search(`{"q":"looks","ids":[`+js(piID)+`,"gone",7]}`, `{"hits":[{"id":`+js(piID)+`,"snippet":"Pi cache looks clean."}],"cut":false}`)
+	search(`{"q":"looks","ids":[]}`, `{"hits":[],"cut":false}`)
+	search(`{"q":" l "}`, `{"hits":[],"cut":false}`)
+	search(``, `{"hits":[],"cut":false}`)
+
 	// Invariants: archived chats remain archived and zero herdr RPCs fired.
 	if r.Archive.Get(claudeID) == nil || r.Archive.Get(piID) == nil {
 		t.Fatal("preview mutated archived list")

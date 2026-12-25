@@ -24,6 +24,7 @@ func (s *Service) registerRuntime(r *router.Registry) {
 	r.Handle(http.MethodGet, "/api/herdr/archive/subagent", Group, false, s.archiveSubagentPage)
 	r.Handle(http.MethodPut, "/api/herdr/archive/settings", Group, true, s.archiveSettings)
 	r.Handle(http.MethodPost, "/api/herdr/archive", Group, true, s.archiveChat)
+	r.Handle(http.MethodPost, "/api/herdr/archive/search", Group, true, s.archiveSearch)
 	r.Handle(http.MethodPost, "/api/herdr/delete", Group, true, s.deleteChat)
 	r.Handle(http.MethodPost, "/api/herdr/archive/reopen", Group, true, s.archiveReopen)
 	r.Handle(http.MethodDelete, "/api/herdr/archive/:id", Group, true, s.archiveForget)
