@@ -6,12 +6,12 @@
 package lead
 
 import (
-	"regexp"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // Agents is AGENTS; CodingAgents is CODING_AGENTS.
@@ -77,7 +77,7 @@ type Ref struct {
 	ComputerID string
 }
 
-var hostID = regexp.MustCompile(`^[a-f0-9]{16}$`)
+var hostID = lazyre.New(`^[a-f0-9]{16}$`)
 
 func hasJSSpace(s string) bool { return strings.IndexFunc(s, jsonx.IsJSSpace) >= 0 }
 
@@ -224,13 +224,13 @@ var leadPSPrograms = map[string]bool{}
 const jsWS = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
 
 var (
-	harmlessRedirect = regexp.MustCompile(`(?i)^(\d?>&\d|\d?>[` + jsWS + `]*/dev/null|&>[` + jsWS + `]*/dev/null|\d?>[` + jsWS + `]*\$null\b)`)
-	shellBlock       = regexp.MustCompile(`^(\(|\{|if |for |while |until |case |function )`)
-	sedInPlace       = regexp.MustCompile(`(^|[` + jsWS + `])-[a-zA-Z]*i`)
-	sedQuiet         = regexp.MustCompile(`(^|[` + jsWS + `])-[a-zA-Z]*n`)
-	almaRefused      = regexp.MustCompile(`^(run|exec|shell|computer|browser (click|type|eval))\b`)
-	winLauncher      = regexp.MustCompile(`(?i)\.(exe|cmd)$`)
-	assignWord       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	harmlessRedirect = lazyre.New(`(?i)^(\d?>&\d|\d?>[` + jsWS + `]*/dev/null|&>[` + jsWS + `]*/dev/null|\d?>[` + jsWS + `]*\$null\b)`)
+	shellBlock       = lazyre.New(`^(\(|\{|if |for |while |until |case |function )`)
+	sedInPlace       = lazyre.New(`(^|[` + jsWS + `])-[a-zA-Z]*i`)
+	sedQuiet         = lazyre.New(`(^|[` + jsWS + `])-[a-zA-Z]*n`)
+	almaRefused      = lazyre.New(`^(run|exec|shell|computer|browser (click|type|eval))\b`)
+	winLauncher      = lazyre.New(`(?i)\.(exe|cmd)$`)
+	assignWord       = lazyre.New(`^[A-Za-z_][A-Za-z0-9_]*=`)
 )
 
 func isIdentStart(c byte) bool { return c == '_' || ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') }
@@ -514,7 +514,7 @@ func bashRefusal(command string, depth int, ps bool) string {
 // psUTF8Statement is PS_UTF8_STATEMENT: a PowerShell statement that sets
 // the pipe's (or console's) text encoding to UTF-8, a whole statement
 // between ; or newlines.
-var psUTF8Statement = regexp.MustCompile(`(?i)(^|[;\n])[ \t]*(?:(?:\$OutputEncoding|\[(?:System\.)?Console\]::(?:Output|Input)Encoding)[ \t]*=[ \t]*)+` +
+var psUTF8Statement = lazyre.New(`(?i)(^|[;\n])[ \t]*(?:(?:\$OutputEncoding|\[(?:System\.)?Console\]::(?:Output|Input)Encoding)[ \t]*=[ \t]*)+` +
 	`(?:\[(?:System\.)?Text\.UTF8Encoding\]::new\([ \t]*(?:\$(?:false|true))?[ \t]*\)|\[(?:System\.)?Text\.Encoding\]::UTF8|New-Object[ \t]+(?:System\.)?Text\.UTF8Encoding(?:[ \t]+\$(?:false|true))?)` +
 	`[ \t\r]*(;|\n|$)`)
 
@@ -681,7 +681,7 @@ func childBrief(leadTitle, leadRef, title, brief string, n int, isolated bool) s
 	}, "\n")
 }
 
-var winDrive = regexp.MustCompile(`^[A-Za-z]:`)
+var winDrive = lazyre.New(`^[A-Za-z]:`)
 
 // remoteCwd is a folder as another computer should read it: one under this
 // computer's home goes as ~/…, which that computer's Alma takes as its own

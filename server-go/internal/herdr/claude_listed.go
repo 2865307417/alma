@@ -2,10 +2,11 @@ package herdr
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // Claude Code's own /model list. It has no command that prints it, but it
@@ -37,11 +38,11 @@ var claudeListArgs = []string{
 // claudeVersionRE finds the version in a Claude model's id, whatever the
 // provider writes around it: claude-sonnet-5-6, claude-haiku-4-5@20251001,
 // us.anthropic.claude-opus-4-6-v1:0.
-var claudeVersionRE = regexp.MustCompile(`(?i)claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?:\D|$))?`)
+var claudeVersionRE = lazyre.New(`(?i)claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?:\D|$))?`)
 
 // claudeOwnIDRE is a model's id as Anthropic writes it; a gateway's
 // ("kiro/claude-opus-5-6") is another model, whatever version is in it.
-var claudeOwnIDRE = regexp.MustCompile(`(?i)^claude-[a-z]+-\d+(?:-\d{1,2})?(?:-\d{8})?(?:\[1m\])?$`)
+var claudeOwnIDRE = lazyre.New(`(?i)^claude-[a-z]+-\d+(?:-\d{1,2})?(?:-\d{8})?(?:\[1m\])?$`)
 
 // claudeVersionName is a Claude model's id as a name ("Sonnet 5.6"), "" for
 // any other.

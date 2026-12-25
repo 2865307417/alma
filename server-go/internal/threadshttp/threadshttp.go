@@ -41,7 +41,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -52,6 +51,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/dbrow"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 	"github.com/yetone/alma/server-go/internal/providers"
 	"github.com/yetone/alma/server-go/internal/router"
 	"github.com/yetone/alma/server-go/internal/sidechat"
@@ -265,11 +265,11 @@ const listOrder = `WHERE "prompt_app_id" IS NULL ORDER BY "is_favorited" DESC, "
 // loneSurrogate matches a \uD800-\uDFFF escape: JSON.parse keeps a lone
 // surrogate that Go's decoder replaces, so a body (or a stored document
 // that would be written back) carrying one stays Node's.
-var loneSurrogate = regexp.MustCompile(`(?i)\\u[d][89a-f][0-9a-f]{2}`)
+var loneSurrogate = lazyre.New(`(?i)\\u[d][89a-f][0-9a-f]{2}`)
 
 // strictISO is new Date().toISOString() output, whose localeCompare order
 // is its byte order.
-var strictISO = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
+var strictISO = lazyre.New(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
 
 // Register adds the group's routes, in Express's order.
 func Register(r *router.Registry, s *Service) {
@@ -1468,7 +1468,7 @@ func parseSideChat(v any) *jsonx.Object {
 	return out
 }
 
-var threadGroupIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+var threadGroupIDRe = lazyre.New(`^[a-zA-Z0-9_-]{1,64}$`)
 
 // parseThreadGroup validates and normalizes {id, name} for chat_threads.metadata.threadGroup.
 func parseThreadGroup(v any) *jsonx.Object {

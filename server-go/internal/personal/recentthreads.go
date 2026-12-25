@@ -9,10 +9,10 @@ import (
 	"context"
 	"database/sql"
 	"os"
-	"regexp"
 	"sort"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // recentThreadsMax is recentThreads' slice(0, 12).
@@ -20,7 +20,7 @@ const recentThreadsMax = 12
 
 // isoStampRE is a toISOString stamp: the only form whose localeCompare
 // order Go knows is its byte order.
-var isoStampRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
+var isoStampRE = lazyre.New(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
 
 // recentThreadsDB is the lambda over the database; a why asks Node (no
 // database, a read failed, metadata drizzle could not parse, an updatedAt

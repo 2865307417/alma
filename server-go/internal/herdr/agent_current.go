@@ -10,13 +10,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // AgentCurrent is a model and a thinking level an agent's config starts it
@@ -70,12 +70,12 @@ func rootsHome(r AgentConfigRoots) string {
 }
 
 var (
-	reLineSplit = regexp.MustCompile(`\r?\n`)
-	reTomlTable = regexp.MustCompile(`^\[\s*(.+?)\s*\]\s*(?:#.*)?$`)
-	reTomlKV    = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$`)
-	reTomlBool  = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(true|false)\s*(?:#.*)?$`)
-	reTomlArr   = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(\[[^\]]*\])\s*(?:#.*)?$`)
-	reTomlEsc   = regexp.MustCompile(`\\(.)`)
+	reLineSplit = lazyre.New(`\r?\n`)
+	reTomlTable = lazyre.New(`^\[\s*(.+?)\s*\]\s*(?:#.*)?$`)
+	reTomlKV    = lazyre.New(`^([A-Za-z0-9_-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$`)
+	reTomlBool  = lazyre.New(`^([A-Za-z0-9_-]+)\s*=\s*(true|false)\s*(?:#.*)?$`)
+	reTomlArr   = lazyre.New(`^([A-Za-z0-9_-]+)\s*=\s*(\[[^\]]*\])\s*(?:#.*)?$`)
+	reTomlEsc   = lazyre.New(`\\(.)`)
 )
 
 type tomlTable struct {
@@ -330,7 +330,7 @@ func expandConfigHome(raw, home string) string {
 	return raw
 }
 
-var reTrailingComma = regexp.MustCompile(`,\s*([}\]])`)
+var reTrailingComma = lazyre.New(`,\s*([}\]])`)
 
 func stripJSONComments(text string) string {
 	var out strings.Builder
@@ -558,7 +558,7 @@ func CodexCurrent(r AgentConfigRoots) AgentCurrent {
 	return AgentCurrent{Model: model, Effort: strings.ToLower(pick("model_reasoning_effort"))}
 }
 
-var reClaudeOpusTier = regexp.MustCompile(`max|team|enterprise|pro`)
+var reClaudeOpusTier = lazyre.New(`max|team|enterprise|pro`)
 
 // ClaudeCurrent is claudeCurrent: the start model and effort Claude Code's
 // settings and environment give a session with no --model / --effort, plus
@@ -760,9 +760,9 @@ var (
 		"off": true, "minimal": true, "low": true, "medium": true,
 		"high": true, "xhigh": true, "max": true, "auto": true,
 	}
-	reYamlTopKey        = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*:(.*)$`)
-	reYamlDefaultKey    = regexp.MustCompile(`^(?:"default"|'default'|default)\s*:(.*)$`)
-	reYamlInlineDefault = regexp.MustCompile(`(?:^|[{,\s])(?:"default"|'default'|default)\s*:\s*("[^"]*"|'[^']*'|[^,}\s#]+)`)
+	reYamlTopKey        = lazyre.New(`^([A-Za-z0-9_-]+)\s*:(.*)$`)
+	reYamlDefaultKey    = lazyre.New(`^(?:"default"|'default'|default)\s*:(.*)$`)
+	reYamlInlineDefault = lazyre.New(`(?:^|[{,\s])(?:"default"|'default'|default)\s*:\s*("[^"]*"|'[^']*'|[^,}\s#]+)`)
 )
 
 func unquoteYamlScalar(raw string) string {
@@ -928,8 +928,8 @@ func OmpCurrent(r AgentConfigRoots) AgentCurrent {
 
 var (
 	agyEffortsSet   = map[string]bool{"none": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	reAgyLabelSplit = regexp.MustCompile(`^(.*\S)\s*\(([A-Za-z]+)\)$`)
-	reAgyIDSplit    = regexp.MustCompile(`^(.+)-([a-z]+)$`)
+	reAgyLabelSplit = lazyre.New(`^(.*\S)\s*\(([A-Za-z]+)\)$`)
+	reAgyIDSplit    = lazyre.New(`^(.+)-([a-z]+)$`)
 )
 
 func agySplit(raw string) (base, effort string) {

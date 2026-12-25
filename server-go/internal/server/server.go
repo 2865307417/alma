@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/compaction"
 	"github.com/yetone/alma/server-go/internal/computeruse"
 	"github.com/yetone/alma/server-go/internal/debugsrv"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 	"github.com/yetone/alma/server-go/internal/originguard"
 	"github.com/yetone/alma/server-go/internal/speechtext"
 	"github.com/yetone/alma/server-go/internal/tts"
@@ -21,7 +22,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -3084,7 +3084,7 @@ func (s *Server) stopServices(budget time.Duration) {
 	s.closeDatabase(cutOff)
 }
 
-var internalPrefix = regexp.MustCompile(`(?i)^/+__alma_go(/|$)`)
+var internalPrefix = lazyre.New(`(?i)^/+__alma_go(/|$)`)
 
 // ServeHTTP routes one request. A keyed one (a phone's send, retried
 // after its tunnel dropped) runs once; its retries get the same answer.
@@ -3666,9 +3666,9 @@ func headerHasToken(h http.Header, name, token string) bool {
 }
 
 var (
-	iosClientRe = regexp.MustCompile(`(?i)^ios\b`)
-	cfNetworkRe = regexp.MustCompile(`\bCFNetwork/[\d.]+ Darwin/`)
-	deviceIDRe  = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+	iosClientRe = lazyre.New(`(?i)^ios\b`)
+	cfNetworkRe = lazyre.New(`\bCFNetwork/[\d.]+ Darwin/`)
+	deviceIDRe  = lazyre.New(`^[A-Za-z0-9-]{8,64}$`)
 )
 
 // isPhoneRequest ports electron/mobile-client-presence.ts.

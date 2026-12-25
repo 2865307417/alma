@@ -13,12 +13,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf16"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // RouteCore is what the router asks of Herdr Core (HerdrCoreSource):
@@ -547,7 +547,7 @@ func (r *CallRouter) workspaceOfPane(paneID string) string {
 	return ws
 }
 
-var winDriveRe = regexp.MustCompile(`^[A-Za-z]:`)
+var winDriveRe = lazyre.New(`^[A-Za-z]:`)
 
 // hostBasename is path.basename on this computer's path module.
 func hostBasename(p string) string {

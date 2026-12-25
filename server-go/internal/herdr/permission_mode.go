@@ -3,12 +3,12 @@ package herdr
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // Per-pane permission tier for interactive coding agents.
@@ -792,7 +792,7 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 	return flags
 }
 
-var piPermUnsafeRe = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+var piPermUnsafeRe = lazyre.New(`[^A-Za-z0-9._-]`)
 
 // PiPermissionsDir returns ~/.cache/alma/pi-permissions.
 func PiPermissionsDir(home string) string {

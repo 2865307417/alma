@@ -3,10 +3,11 @@ package jieba
 import (
 	"bufio"
 	"bytes"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yetone/alma/server-go/internal/lazyre"
 )
 
 // jieba-rs src/hmm.rs: states Begin, End, Middle, Single as 0-3.
@@ -30,8 +31,8 @@ const minFloat = -3.14e100
 
 // hmm.rs RE_HAN and RE_SKIP. Rust's \d is Unicode Nd.
 var (
-	reHan  = regexp.MustCompile(`[\x{4E00}-\x{9FD5}]+`)
-	reSkip = regexp.MustCompile(`[a-zA-Z0-9]+(?:.\p{Nd}+)?%?`)
+	reHan  = lazyre.New(`[\x{4E00}-\x{9FD5}]+`)
+	reSkip = lazyre.New(`[a-zA-Z0-9]+(?:.\p{Nd}+)?%?`)
 )
 
 type hmmModel struct {
