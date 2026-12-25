@@ -69,6 +69,7 @@
 ## 预防措施
 
 - `HtmlPreviewTest.kt`：上级目录、隐藏文件、盘符根目录、Windows 路径、带 `//` 和 `/./` 的链接。
+- `HtmlPageFolderTest.kt`（设备测试）：真的 WebView 里，网页自己的样式、脚本和 `fetch` 正常，读 `.ssh`、上级目录和 `.env` 得到 403，请求不会发到电脑。
 - `secretfile_test.go`、`secret-file.test.ts`：新文件是 0600，旧的 0644 文件会被收紧。
 - `pluginManager.permissions.test.ts`：拒绝过的权限不会被重新授予。
 - `room_errors_test.go`：数据库出错时返回错误，不留半成品。
