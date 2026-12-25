@@ -46258,7 +46258,8 @@ Return a JSON array of 4-5 suggestion strings.`;
                 let data: any[] = [];
                 try {
                     if (memoryService.isReady()) {
-                        const memories = memoryService.getAllMemories({}) || [];
+                        // Without a limit of its own the list stops at the newest 100.
+                        const memories = memoryService.getAllMemories({ limit: -1 }) || [];
                         data = memories.map(m => ({
                             id: m.id,
                             content: m.content,

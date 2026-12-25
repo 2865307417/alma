@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -225,5 +226,28 @@ func TestDefers(t *testing.T) {
 	(&Service{DB: func() *sql.DB { return g.db }}).Register(reg)
 	if _, err := routetest.Do(t, reg, "GET", "/api/data/export?include=memories", ""); !errors.Is(err, httpx.ErrDefer) {
 		t.Fatal(err)
+	}
+}
+
+// A backup has every memory, not the newest hundred.
+func TestExportEveryMemory(t *testing.T) {
+	g := setup(t)
+	*g.ready = true
+	g.exec(t, `CREATE TABLE memories (id TEXT PRIMARY KEY, content TEXT NOT NULL, metadata TEXT, user_id TEXT, thread_id TEXT, message_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+	for i := range 130 {
+		at := fmt.Sprintf("2026-01-01T00:%02d:%02d.000Z", i/60, i%60)
+		g.exec(t, `INSERT INTO memories (id, content, metadata, created_at, updated_at) VALUES (?, ?, '{}', ?, ?)`, fmt.Sprintf("m%03d", i), fmt.Sprintf("fact %d", i), at, at)
+	}
+	_, files := g.export(t, "?include=memories")
+	parsed, err := jsonx.Parse([]byte(files["memories.json"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := parsed.([]any)
+	if len(all) != 130 {
+		t.Fatalf("%d memories, want 130", len(all))
+	}
+	if first, last := all[0].(*jsonx.Object).Val("content"), all[129].(*jsonx.Object).Val("content"); first != "fact 129" || last != "fact 0" {
+		t.Fatal(first, last)
 	}
 }
