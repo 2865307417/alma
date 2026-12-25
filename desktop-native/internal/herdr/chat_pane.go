@@ -119,6 +119,8 @@ func (p ChatPane) AgentName() string {
 		return "Grok"
 	case "devin":
 		return "Devin"
+	case "hermes":
+		return "Hermes"
 	case "amp":
 		return "Amp"
 	case "gemini":

@@ -46,7 +46,7 @@ struct AgentLaunchModel: Identifiable, Hashable, Sendable {
 /// arguments that pick them (`{model}` and `{effort}` stand for the picks,
 /// e.g. Codex's `["-c", "model_reasoning_effort={effort}"]`). A host that
 /// says nothing of `launch` (an older Alma, or an agent with no flag for
-/// it: OpenCode, Amp, Devin) leaves both templates empty, and a new chat
+/// it: OpenCode, Amp, Devin, Hermes) leaves both templates empty, and a new chat
 /// offers no pickers (desktop: herdr.AgentLaunch).
 struct AgentLaunch: Equatable, Sendable {
     var models: [AgentLaunchModel] = []
@@ -175,6 +175,8 @@ struct AgentLaunch: Equatable, Sendable {
             return hasMode ? cleaned : cleaned + ["--permission-mode", "dangerous"]
         case .amp:
             return cleaned.contains("--dangerously-allow-all") ? cleaned : cleaned + ["--dangerously-allow-all"]
+        case .hermes:
+            return cleaned.contains("--yolo") ? cleaned : cleaned + ["--yolo"]
         }
     }
 

@@ -36,7 +36,7 @@ const WokenCarryMS = 60_000
 // agentOnlyTitle is a terminal title that names only the agent, the shell or
 // a path (desktop herdr genericTitle).
 // (A JS `.` is [^\n\r\x{2028}\x{2029}].)
-var agentOnlyTitle = regexp.MustCompile(`(?i)^(claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|grok|π( - [^\n\r\x{2028}\x{2029}]*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~[^\n\r\x{2028}\x{2029}]*|/[^\n\r\x{2028}\x{2029}]*|[a-z]:\\[^\n\r\x{2028}\x{2029}]*|[^\n\r\x{2028}\x{2029}]*\.exe( [^\n\r\x{2028}\x{2029}]*)?)$`)
+var agentOnlyTitle = regexp.MustCompile(`(?i)^(claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|hermes|grok|π( - [^\n\r\x{2028}\x{2029}]*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~[^\n\r\x{2028}\x{2029}]*|/[^\n\r\x{2028}\x{2029}]*|[a-z]:\\[^\n\r\x{2028}\x{2029}]*|[^\n\r\x{2028}\x{2029}]*\.exe( [^\n\r\x{2028}\x{2029}]*)?)$`)
 
 // jsFold keeps Go's (?i) to JS's /i (no u flag), which never folds a
 // non-ASCII letter to an ASCII one: ſ and the Kelvin sign match no letter.

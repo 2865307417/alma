@@ -176,9 +176,12 @@ func CoreAgentOf(t *jsonx.Object) string {
 	if n > 6 {
 		n = 6
 	}
-	for _, arg := range argv[:n] {
+	for i, arg := range argv[:n] {
 		if strings.HasPrefix(arg, "-") {
 			continue
+		}
+		if i > 0 && hermesCode(argv[i-1], arg) {
+			return "hermes"
 		}
 		if claudeNative.MatchString(arg) || happyLauncher.MatchString(arg) {
 			return "claude"
@@ -215,6 +218,20 @@ func CoreAgentOf(t *jsonx.Object) string {
 		}
 	}
 	return ""
+}
+
+// hermesCode is core-snapshot.ts hermesCode: whether a runtime's `-c` code or
+// `-m` module is Hermes. Its launcher is Python run with the code that imports
+// its CLI (`python3 -I -c '… from hermes_cli.main import main …' <args>`), so
+// no word of the command is called hermes.
+func hermesCode(flag, arg string) bool {
+	switch flag {
+	case "-c":
+		return strings.Contains(arg, "hermes_cli")
+	case "-m":
+		return arg == "hermes_cli" || strings.HasPrefix(arg, "hermes_cli.")
+	}
+	return false
 }
 
 // trimScriptExt is scriptExt.ReplaceAllString(s, ""), without the regexp

@@ -182,6 +182,8 @@ func HasExplicitPermissionFlag(agent string, args []string) bool {
 		flags = []string{"--dangerously-allow-all"}
 	case "gemini":
 		flags = []string{"-y", "--yolo", "--approval-mode"}
+	case "hermes":
+		flags = []string{"--yolo"}
 	default:
 		return false
 	}

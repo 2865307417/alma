@@ -1034,7 +1034,7 @@ func withSkipPermissions(agent string, args []string) []string {
 		flags = []string{"--permission-mode", "dangerous"}
 	case "amp":
 		flags = []string{"--dangerously-allow-all"}
-	case "gemini":
+	case "gemini", "hermes":
 		flags = []string{"--yolo"}
 	default:
 		return args

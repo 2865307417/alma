@@ -89,7 +89,7 @@ one-shot in-thread subagents via `Task`):
 
 - **Lead mode** (`/lead`, `alma lead`, bundled `lead` skill) — turns any Alma
   chat or Herdr chat into a coordinator that orchestrates persistent child
-  threads (`alma`, `claude`, `codex`, `pi`, `omp`, `amp`, `opencode`, `devin`, `agy`, `grok`, including on other paired
+  threads (`alma`, `claude`, `codex`, `pi`, `omp`, `amp`, `opencode`, `devin`, `hermes`, `agy`, `grok`, including on other paired
   computers with `--computer`). Right-click the New Chat button › **New lead**,
   or toggle **Lead mode** in a chat's menu. The lead can dynamically `spawn`,
   `attach` existing threads, `send` follow-ups, `read` full transcripts, `wait`,

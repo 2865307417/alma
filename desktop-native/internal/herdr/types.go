@@ -800,7 +800,7 @@ var (
 	// A title that names only the agent, the shell or a path. On Windows a
 	// pi run from PowerShell leaves the shell's own title up: the path to
 	// powershell.exe, or a bare "powershell".
-	genericTitle = regexp.MustCompile(`(?i)^(lead mode is (on|off) for this conversation.*|<?lead-report>.*|claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|π( - .*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~.*|/.*|[a-z]:\\.*|.*\.exe( .*)?)$`)
+	genericTitle = regexp.MustCompile(`(?i)^(lead mode is (on|off) for this conversation.*|<?lead-report>.*|claude( code)?|codex|pi|omp|agy|antigravity|opencode|amp|devin|hermes|π( - .*)?|zsh|bash|fish|sh|pwsh|powershell|cmd|~.*|/.*|[a-z]:\\.*|.*\.exe( .*)?)$`)
 )
 
 // ConversationTitle is the tab's name when someone gave it one, else the
@@ -1094,7 +1094,7 @@ type AgentKindInfo struct {
 
 // AgentKinds is the agents a new tab can start, in menu order. omp
 // (oh-my-pi) keeps pi's session files, so its chat is read as pi's.
-var AgentKinds = []AgentKindInfo{{"claude", "Claude Code"}, {"codex", "Codex"}, {"pi", "pi"}, {"omp", "omp"}, {"amp", "Amp"}, {"opencode", "OpenCode"}, {"devin", "Devin"}, {"agy", "Antigravity"}, {"grok", "Grok Build"}}
+var AgentKinds = []AgentKindInfo{{"claude", "Claude Code"}, {"codex", "Codex"}, {"pi", "pi"}, {"omp", "omp"}, {"amp", "Amp"}, {"opencode", "OpenCode"}, {"devin", "Devin"}, {"hermes", "Hermes"}, {"agy", "Antigravity"}, {"grok", "Grok Build"}}
 
 // InstalledKinds is AgentKinds narrowed to the ones installed (State.Installed);
 // every kind when installed is nil (unknown) or names none of them.

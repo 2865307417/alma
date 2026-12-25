@@ -1432,7 +1432,7 @@ func StartArgs(kind AgentKind) []string {
 		return []string{"--permission-mode", "dangerous"}
 	case "amp":
 		return []string{"--dangerously-allow-all"}
-	case "gemini":
+	case "gemini", "hermes":
 		return []string{"--yolo"}
 	}
 	return nil

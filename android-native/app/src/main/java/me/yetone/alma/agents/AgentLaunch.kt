@@ -395,6 +395,8 @@ data class AgentLaunchCatalog(
                 }
                 AgentKind.Amp ->
                     if ("--dangerously-allow-all" in cleaned) cleaned else cleaned + "--dangerously-allow-all"
+                AgentKind.Hermes ->
+                    if ("--yolo" in cleaned) cleaned else cleaned + "--yolo"
             }
         }
     }

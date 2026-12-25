@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yetone/alma/server-go/internal/cron"
 	"github.com/yetone/alma/server-go/internal/jsonx"
@@ -467,6 +468,77 @@ var agyGoBack = regexp.MustCompile(`(?im)^Keyboard:.*\besc\s+Go Back\b`)
 // nothing of them.
 func AgyDialogAsks(screen string) bool {
 	return WaitsOnPerson(screen) && !agyGoBack.MatchString(screen)
+}
+
+var (
+	// hermesRule is the line Hermes draws over its message box, and under it
+	// from 64 columns on.
+	hermesRule = regexp.MustCompile(`^─{20,}$`)
+	// hermesSpinner is its box's mark while a slash command runs.
+	hermesSpinner = regexp.MustCompile(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] `)
+)
+
+// hermesBoxMin is the width from which Hermes closes its box with a line
+// (_use_minimal_tui_chrome).
+const hermesBoxMin = 64
+
+// HermesScreen is core-status.ts hermesScreen: what Hermes does, from the
+// mark its message box begins with: "working", "blocked" at a command to
+// allow, "ask" at a question or a password, "idle", "" when no box is seen.
+// Hermes tells hc nothing (no OSC 7501), and what it writes beside the marks
+// is in the person's language, so only the marks are read
+// (_get_tui_prompt_fragments).
+func HermesScreen(screen string) string {
+	var rows []string
+	for _, l := range crlf.Split(screen, -1) {
+		if l = jsonx.TrimJS(l); l != "" {
+			rows = append(rows, l)
+		}
+	}
+	rows = rows[max(0, len(rows)-20):]
+	lineAbove := func(from int, same string) int {
+		for i := from; i >= 0; i-- {
+			if hermesRule.MatchString(rows[i]) && (same == "" || rows[i] == same) {
+				return i
+			}
+		}
+		return -1
+	}
+	top := lineAbove(len(rows)-1, "")
+	if top < 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(rows[top]) >= hermesBoxMin {
+		top = lineAbove(top-1, rows[top])
+	} else if top == 0 || !strings.HasPrefix(rows[top-1], "☤ ") {
+		// A narrow box has one line, as the conversation's own have; the
+		// status bar over it tells them apart.
+		return ""
+	}
+	if top < 0 || top+1 >= len(rows) {
+		return ""
+	}
+	box := rows[top+1]
+	starts := func(marks ...string) bool {
+		for _, m := range marks {
+			if strings.HasPrefix(box, m) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case starts("⚠"):
+		return "blocked"
+	case starts("🔐", "🔑", "⚙", "✎", "? ") || box == "?":
+		return "ask"
+	case starts("☤") || hermesSpinner.MatchString(box + " "):
+		return "working"
+	case starts("●", "◉"):
+		// Listening to the person, over whatever it does.
+		return ""
+	}
+	return "idle"
 }
 
 func numberedApproval(screen string) bool {
