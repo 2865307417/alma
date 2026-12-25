@@ -93,9 +93,9 @@ The Alma app listens on the loopback address. The extension asks it for its conn
 
 All of the extension's own code is in the package. When a task calls for it, the Alma app on the same computer passes a JavaScript expression that is evaluated inside the web page through the Debugger API (chrome.debugger, Runtime.evaluate), as the program policy on remotely hosted code allows for that API. Nothing is evaluated in the extension's own context, and no code is fetched from a server.
 
-**Data collected**: personally identifiable information, personal communications, web history, website content
+**Data collected**: personally identifiable information, financial and payment information, personal communications, web history, website content
 
-(What a page shows can include the first two. Addresses and titles of tabs are the third.)
+(What a page shows can include the first three: an invoice, for one. Addresses and titles of tabs are the fourth.)
 
 **Certifications**: all three (not sold, no unrelated use, no use for creditworthiness)
 

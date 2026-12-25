@@ -16,7 +16,7 @@ The extension lets Alma, an app you install on your computer, do the browser wor
 
 While Alma carries out what you asked for, the extension can read, in the tabs it works in:
 
-- **page content**: text, links, form fields, pictures of the page and what the page writes to its console. On a site you are signed in to, this can include personal information and messages shown on that page;
+- **page content**: text, links, form fields, pictures of the page and what the page writes to its console. On a site you are signed in to, this can include personal information, messages, and bills or payments shown on that page;
 - **addresses and titles** of tabs, so Alma can tell which tab is which.
 
 It has no access to the browser's history or to your saved passwords, and it doesn't read a page Alma isn't working in. When you point Alma at one of your own tabs, it opens that address again in its own group.
