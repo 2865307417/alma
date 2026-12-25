@@ -297,6 +297,38 @@ export function limitMenuOpen(screen: string): boolean {
     return waitsOnPerson(screen) && /^[ \t]*(?:[❯›>][ \t]*)?[0-9]{1,2}[.)][ \t]+stop and wait\b.*\blimit\b/im.test(own);
 }
 
+// The rows of Codex's popup over a session resumed with its goal paused.
+// The title may share its line with what the popup is drawn over.
+const GOAL_PROMPT_TITLE = /\bResume paused goal\?[ \t]*$/;
+const GOAL_PROMPT_RESUME = /^[ \t]*(?:([❯›>])[ \t]*)?1[.)][ \t]+Resume goal\b/;
+const GOAL_PROMPT_LEAVE = /^[ \t]*(?:([❯›>])[ \t]*)?2[.)][ \t]+Leave paused\b/;
+
+/**
+ * Codex's "Resume paused goal? 1. Resume goal 2. Leave paused" is open. Codex
+ * asks it whenever a session whose goal is paused, blocked or out of usage is
+ * resumed, "Resume goal" picked: a message sent then is lost and its Enter
+ * starts the goal again (X: @Tomyu_2034). It has the input box under it, so
+ * showsChoice doesn't see it. Never while a turn runs: Esc would stop that one.
+ */
+export function goalPromptOpen(screen: string): boolean {
+    const rows = blankHcNotes(screen.split(/\r?\n/));
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const leave = GOAL_PROMPT_LEAVE.exec(rows[i]);
+        if (!leave) continue;
+        // A narrow pane wraps each choice's words, and the goal's.
+        for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+            const resume = GOAL_PROMPT_RESUME.exec(rows[j]);
+            if (!resume) continue;
+            if (!resume[1] === !leave[1]) return false;
+            for (let k = j - 1; k >= Math.max(0, j - 16); k--)
+                if (GOAL_PROMPT_TITLE.test(rows[k])) return !/\besc to interrupt\b/i.test(rows.slice(i).join('\n'));
+            return false;
+        }
+        return false;
+    }
+    return false;
+}
+
 /**
  * Whether agy's screen is a dialog of its own after its turn: the quota
  * limit's "Add AI credits / Switch model / Not now" over "Keyboard: ↑/↓

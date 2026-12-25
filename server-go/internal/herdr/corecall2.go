@@ -40,6 +40,9 @@ type coreTyping struct {
 	// isn't ready for (pisend.go).
 	piKeepers    map[string]float64
 	shellScreens map[string]shellScreen
+	// goalAsk: until when a Codex just resumed may still open "Resume
+	// paused goal?" (closeGoalPrompt).
+	goalAsk map[string]float64
 }
 
 type shellScreen struct {
@@ -171,6 +174,81 @@ func (s *CoreSource) closeLimitMenu(address, screen string, t *jsonx.Object, tim
 		after, ok := s.readText(address, timeout)
 		if !ok {
 			return screen
+		}
+		screen = after
+	}
+	return screen
+}
+
+// goalAskMS is GOAL_ASK_MS: how long a message to a Codex just resumed
+// waits for "Resume paused goal?", its goal known to be paused; goalAskFarMS
+// is GOAL_ASK_FAR_MS, for one on another machine, whose goal can't be read.
+// Codex opens it 0.4 s after it starts, 1.1 s with its daemon.
+const (
+	goalAskMS    = 5_000
+	goalAskFarMS = 1_500
+)
+
+// goalAskFor is goalAskFor: how long after a start with args Codex may
+// still ask whether to resume the thread's goal.
+func (s *CoreSource) goalAskFor(pane string, args []string) float64 {
+	thread, resumed := "", false
+	for _, a := range args {
+		if a == "resume" {
+			resumed = true
+		} else if resumed && !strings.HasPrefix(a, "-") {
+			thread = a
+			break
+		}
+	}
+	if !resumed {
+		return 0
+	}
+	if MachineOf(pane) != "" {
+		return goalAskFarMS
+	}
+	for _, home := range s.Status.codexHomes() {
+		if status, _, found, _ := herdrtranscript.CodexGoalStatus(home, thread); found {
+			if status == "paused" || status == "blocked" || status == "usage_limited" {
+				return goalAskMS
+			}
+			return 0
+		}
+	}
+	return 0
+}
+
+// closeGoalPrompt is closeGoalPrompt: Codex's "Resume paused goal?" closed
+// with Esc (Leave paused) before a message goes in: the message would be
+// lost to it, and its Enter picked "Resume goal". A goal stays as the person
+// left it; Resume on its card, or /goal resume, starts it. A Codex just
+// resumed is given its moment to ask. The screen after.
+func (s *CoreSource) closeGoalPrompt(address, screen string, t *jsonx.Object, timeout time.Duration) string {
+	s.typing.mu.Lock()
+	until := s.typing.goalAsk[address]
+	delete(s.typing.goalAsk, address)
+	s.typing.mu.Unlock()
+	for !GoalPromptOpen(screen) {
+		if s.now() >= until {
+			return screen
+		}
+		s.sleep(200)
+		after, ok := s.readText(address, timeout)
+		if !ok {
+			return screen
+		}
+		screen = after
+	}
+	// One Esc: a second, the popup gone, would open Codex's list of earlier
+	// messages to edit.
+	if err := s.typeInto(address, "\x1b", t); err != nil {
+		return screen
+	}
+	for i := 0; i < 5 && GoalPromptOpen(screen); i++ {
+		s.sleep(200)
+		after, ok := s.readText(address, timeout)
+		if !ok {
+			break
 		}
 		screen = after
 	}
@@ -450,7 +528,7 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 		if screen, ok := s.readText(address, timeout); ok {
 			screen = s.closeLimitMenu(address, screen, nil, timeout)
 			lastScreen, hasScreen = screen, true
-			if WaitsOnPerson(screen) && !PickerOpen(screen) {
+			if WaitsOnPerson(screen) && !PickerOpen(screen) && !GoalPromptOpen(screen) {
 				return nil, &RPCError{Code: "agent_blocked", Message: "The agent is waiting on a choice: answer the question on screen first."}
 			}
 		}
@@ -478,6 +556,15 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 			hasScreen = false
 			readAttempted = false
 			s.sleep(150)
+		}
+		if agent == "codex" {
+			if !readAttempted {
+				readAttempted = true
+				lastScreen, hasScreen = s.readText(address, timeout)
+			}
+			if hasScreen {
+				lastScreen = s.closeGoalPrompt(address, lastScreen, term, timeout)
+			}
 		}
 	}
 	// One just started may not listen yet (pisend.go).
@@ -792,6 +879,10 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 	for _, w := range append([]string{kind}, args...) {
 		words = append(words, shellQuote(w))
 	}
+	goalAsk := 0.0
+	if kind == "codex" {
+		goalAsk = s.goalAskFor(pane, args)
+	}
 	if err := s.typeInto(pane, strings.Join(words, " ")+"\r", t); err != nil {
 		return nil, err
 	}
@@ -853,6 +944,10 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 		if jsonx.Truthy(val(objOf(now.Val("status")), "state")) || s.now()-seenAt > 2_500 {
 			s.typing.mu.Lock()
 			s.typing.startedAt[pane] = s.now()
+			delete(s.typing.goalAsk, pane)
+			if goalAsk > 0 {
+				s.typing.goalAsk[pane] = s.now() + goalAsk
+			}
 			s.typing.mu.Unlock()
 			return obj("agent", obj("name", p.Val("name"), "pane_id", coreID(pane))), nil
 		}

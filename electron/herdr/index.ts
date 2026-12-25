@@ -23,7 +23,7 @@ import { ParkedHolds, ViewHold, type TakenHold } from './hold-park';
 import { fromCoreId, isCoreId } from './core-snapshot';
 import { machineOf } from './core-machine';
 import { HerdrCoreIds, meshOf } from './core-ids';
-import { agyTurn, claudeTurn, codexTurn, piTurn, piTurnRuns, tailLines, transcriptBusy, waitsOnPerson, type Turn } from './core-status';
+import { agyTurn, claudeTurn, codexTurn, goalPromptOpen, piTurn, piTurnRuns, tailLines, transcriptBusy, waitsOnPerson, type Turn } from './core-status';
 import { hasLivePendingSubagents, parsePendingSubagents, type PendingSubagent } from './subagents-active';
 import { SUBMIT_SETTLE_MS, ensureSubmitted, hasSlashArg, piComposerHolds } from './submit';
 import { HerdrCoreSource, isCoreCall } from './core-source';
@@ -1547,8 +1547,25 @@ export class HerdrService {
             if (toCore) return this.core.call(method, p, timeoutMs);
         }
         delete p.parent_pane; // Herdr Core's alone
-        const out = this.client.call(method, p, timeoutMs);
+        const ready = method === 'agent.prompt' ? this.closeGoalPrompt(p, timeoutMs) : null;
+        const out = ready ? ready.then(() => this.client.call(method, p, timeoutMs)) : this.client.call(method, p, timeoutMs);
         return method === 'agent.prompt' ? out.then(r => this.promptWent(r, String(p.text ?? ''), timeoutMs)) : out;
+    }
+
+    /** Codex's "Resume paused goal?" on an old herdr's pane closed with Esc before a message goes in, as Herdr Core's agent.prompt does (X: @Tomyu_2034). */
+    private async closeGoalPrompt(p: Record<string, unknown>, timeoutMs: number): Promise<void> {
+        const target = typeof p.target === 'string' ? p.target : '';
+        const panes = (this.hub.currentSnapshot() as { panes?: { pane_id: string; agent?: string; display_agent?: string }[] } | null)?.panes ?? [];
+        const pane = panes.find(x => x.pane_id === target);
+        if (!target.startsWith('codex-') && pane?.agent !== 'codex' && pane?.display_agent !== 'codex') return;
+        const r = (await this.client.call('agent.read', { target, source: 'visible', format: 'text' }, timeoutMs).catch(() => null)) as {
+            read?: { text?: unknown };
+        } | null;
+        if (typeof r?.read?.text !== 'string' || !goalPromptOpen(r.read.text)) return;
+        await this.client.call('agent.send_keys', { target, keys: ['esc'] }, timeoutMs).then(
+            () => new Promise(done => setTimeout(done, 400)),
+            () => undefined
+        );
     }
 
     /**

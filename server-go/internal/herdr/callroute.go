@@ -239,6 +239,9 @@ func (r *CallRouter) toBackend(method string, params any, timeout time.Duration)
 		}
 	}
 	p.Delete(CoreParentParam) // Herdr Core's alone
+	if method == "agent.prompt" {
+		r.closeGoalPrompt(p, timeout)
+	}
 	out, err := r.Old(method, p, timeout)
 	if err != nil || method != "agent.prompt" {
 		return out, err
@@ -248,6 +251,40 @@ func (r *CallRouter) toBackend(method string, params any, timeout time.Duration)
 		text = jsonx.ToString(v)
 	}
 	return r.promptWent(out, text, timeout)
+}
+
+// closeGoalPrompt is closeGoalPrompt: Codex's "Resume paused goal?" on an
+// old herdr's pane closed with Esc before a message goes in, as Herdr Core's
+// agent.prompt does (X: @Tomyu_2034).
+func (r *CallRouter) closeGoalPrompt(p *jsonx.Object, timeout time.Duration) {
+	target, _ := strAt(p, "target")
+	codex := strings.HasPrefix(target, "codex-") // StartSession's name
+	if !codex {
+		for _, x := range r.currentPanes() {
+			if o := objOf(x); o != nil && o.Val("pane_id") == target {
+				codex = o.Val("agent") == "codex" || o.Val("display_agent") == "codex"
+				break
+			}
+		}
+	}
+	if !codex {
+		return
+	}
+	res, err := r.Old("agent.read", obj("target", target, "source", "visible", "format", "text"), timeout)
+	if err != nil {
+		return
+	}
+	if screen, _ := routeField(res, "read", "text").(string); !GoalPromptOpen(screen) {
+		return
+	}
+	if _, err := r.Old("agent.send_keys", obj("target", target, "keys", []any{"esc"}), timeout); err != nil {
+		return
+	}
+	sleep := r.Sleep
+	if sleep == nil {
+		sleep = func(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
+	}
+	sleep(400)
 }
 
 // promptWent is promptWent: the old herdr presses Enter 300 ms after the

@@ -414,6 +414,49 @@ func LimitMenuOpen(screen string) bool {
 	return WaitsOnPerson(screen) && limitMenuRow.MatchString(own)
 }
 
+// The rows of Codex's popup over a session resumed with its goal paused.
+// The title may share its line with what the popup is drawn over.
+var (
+	goalPromptTitle  = regexp.MustCompile(`\bResume paused goal\?[ \t]*$`)
+	goalPromptResume = regexp.MustCompile(`^[ \t]*(?:([❯›>])[ \t]*)?1[.)][ \t]+Resume goal\b`)
+	goalPromptLeave  = regexp.MustCompile(`^[ \t]*(?:([❯›>])[ \t]*)?2[.)][ \t]+Leave paused\b`)
+	turnRuns         = regexp.MustCompile(`(?i)\besc to interrupt\b`)
+)
+
+// GoalPromptOpen is core-status.ts goalPromptOpen: Codex's "Resume paused
+// goal? 1. Resume goal 2. Leave paused" is open. Codex asks it whenever a
+// session whose goal is paused, blocked or out of usage is resumed, "Resume
+// goal" picked: a message sent then is lost and its Enter starts the goal
+// again (X: @Tomyu_2034). It has the input box under it, so ShowsChoice
+// doesn't see it. Never while a turn runs: Esc would stop that one.
+func GoalPromptOpen(screen string) bool {
+	rows := BlankHcNotes(crlf.Split(screen, -1))
+	for i := len(rows) - 1; i >= 0; i-- {
+		leave := goalPromptLeave.FindStringSubmatch(rows[i])
+		if leave == nil {
+			continue
+		}
+		// A narrow pane wraps each choice's words, and the goal's.
+		for j := i - 1; j >= max(0, i-4); j-- {
+			resume := goalPromptResume.FindStringSubmatch(rows[j])
+			if resume == nil {
+				continue
+			}
+			if (resume[1] == "") == (leave[1] == "") {
+				return false
+			}
+			for k := j - 1; k >= max(0, j-16); k-- {
+				if goalPromptTitle.MatchString(rows[k]) {
+					return !turnRuns.MatchString(strings.Join(rows[i:], "\n"))
+				}
+			}
+			return false
+		}
+		return false
+	}
+	return false
+}
+
 // agyGoBack: agy's keys row under its /model list, which the person opened.
 var agyGoBack = regexp.MustCompile(`(?im)^Keyboard:.*\besc\s+Go Back\b`)
 

@@ -142,6 +142,7 @@ func NewCoreSource(client CoreCaller, opts CoreSourceOptions) *CoreSource {
 	}
 	s.typing.typedAt, s.typing.started, s.typing.shellScreens = map[string]float64{}, map[string]string{}, map[string]shellScreen{}
 	s.typing.startedAt, s.typing.piKeepers = map[string]float64{}, map[string]float64{}
+	s.typing.goalAsk = map[string]float64{}
 	s.home = opts.Home
 	if s.home == "" {
 		s.home, _ = os.UserHomeDir()
