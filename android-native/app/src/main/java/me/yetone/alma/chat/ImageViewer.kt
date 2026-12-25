@@ -119,6 +119,8 @@ class Lightbox {
         val startAnnotating: Boolean = false,
         /** The images a swipe pages through, `url` among them. */
         val urls: List<String> = emptyList(),
+        /** The phone's own copy of [url], as sent: a file opened from the computer. */
+        val file: File? = null,
     )
 
     var item: Item? by mutableStateOf(null)
@@ -128,10 +130,10 @@ class Lightbox {
     /** The conversation's images in reading order, asked for when one opens. */
     var gallery: () -> List<String> = { emptyList() }
 
-    fun show(image: Bitmap, url: String, annotating: Boolean = false) {
+    fun show(image: Bitmap, url: String, annotating: Boolean = false, file: File? = null) {
         Haptics.selection()
         val urls = gallery()
-        item = Item(image = image, url = url, startAnnotating = annotating, urls = if (urls.contains(url)) urls else listOf(url))
+        item = Item(image = image, url = url, startAnnotating = annotating, urls = if (urls.contains(url)) urls else listOf(url), file = file)
     }
 }
 
@@ -226,8 +228,10 @@ fun ImageLightboxView(
         }
     }
 
+    fun copyOf(url: String): File? = item.file.takeIf { url == item.url }
+
     /** The open picture as sent, to save or share; [shown] where it can't be had. */
-    suspend fun whole(url: String, shown: Bitmap): Bitmap = ImageCache.fullImage(url, api) ?: shown
+    suspend fun whole(url: String, shown: Bitmap): Bitmap = ImageCache.fullImage(url, api, copyOf(url)) ?: shown
 
     fun save(url: String, shown: Bitmap) {
         scope.launch {
@@ -251,7 +255,7 @@ fun ImageLightboxView(
     LaunchedEffect(open, closer, room) {
         if (sharp?.first != open) sharp = null
         if (closer) {
-            if (sharp == null) ImageCache.page(open, api, room.width, room.height, ZOOM_MAX, images[open])?.let { sharp = open to it }
+            if (sharp == null) ImageCache.page(open, api, room.width, room.height, ZOOM_MAX, images[open], copyOf(open))?.let { sharp = open to it }
         } else if (sharp != null) {
             // Back at rest first: the change isn't seen there.
             delay(700)
@@ -279,7 +283,7 @@ fun ImageLightboxView(
             if (editing && onEdit != null && current != null) {
                 ImageAnnotateView(
                     current, onCancel = { annotating = false }, onApply = onEdit, drafting = drafts,
-                    exact = { sharp?.second ?: ImageCache.page(open, api, room.width, room.height, ZOOM_MAX, images[open]) },
+                    exact = { sharp?.second ?: ImageCache.page(open, api, room.width, room.height, ZOOM_MAX, images[open], copyOf(open)) },
                 )
             } else {
                 Box(Modifier.fillMaxSize()) {
@@ -325,7 +329,7 @@ fun ImageLightboxView(
                                 LaunchedEffect(urls[i], room) {
                                     val u = urls[i]
                                     if (images[u] == null) (if (u == item.url) item.image else ImageCache.cached(u, api?.scope))?.let { images[u] = it }
-                                    ImageCache.page(u, api, room.width, room.height, have = images[u])?.let { images[u] = it }
+                                    ImageCache.page(u, api, room.width, room.height, have = images[u], file = copyOf(u))?.let { images[u] = it }
                                 }
                             }
                         }

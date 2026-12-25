@@ -14,7 +14,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -54,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,11 +72,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
@@ -108,6 +111,8 @@ import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.flow.first
+import me.yetone.alma.support.ImageCache
 
 @Composable
 fun FilePreviewView(
@@ -121,7 +126,7 @@ fun FilePreviewView(
     val scope = rememberCoroutineScope()
 
     var content by remember(path) { mutableStateOf<FileContent?>(null) }
-    var image by remember(path) { mutableStateOf<Bitmap?>(null) }
+    val picture = remember(path) { PictureFile() }
     /** The image's own bytes under its own name, for Share. */
     var imageFile by remember(path) { mutableStateOf<File?>(null) }
     /** A PDF or Office/iWork file, copied to a temp file under its own name.
@@ -161,10 +166,8 @@ fun FilePreviewView(
             when {
                 isImage -> {
                     val data = api.anyFileBytes(wid, path, ws.cacheVersion(path))
-                    val img = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(data, 0, data.size) }
-                        ?: throw ApiError(0, "Not a readable image.")
-                    image = img
-                    imageFile = withContext(Dispatchers.IO) { runCatching { tempCopy(context, "share", name, data) }.getOrNull() }
+                    if (!picture.open(data)) throw ApiError(0, "Not a readable image.")
+                    imageFile = withContext(Dispatchers.IO) { runCatching { pictureCopy(context, path, data) }.getOrNull() }
                 }
                 isDocument -> {
                     val data = api.anyFileBytes(wid, path, ws.cacheVersion(path))
@@ -226,7 +229,7 @@ fun FilePreviewView(
         name,
         trailing = {
             val c = content
-            val img = image
+            val img = picture.shown
             val showsMarkdownToggle = (isMarkdown || isPage) && c != null
             val showsShare = shareFile != null && (c?.tooLarge == false || document != null)
             val showsCopy = c != null && !c.tooLarge
@@ -290,11 +293,11 @@ fun FilePreviewView(
                 }
             }
         },
-        still = error != null && content == null && image == null && document == null,
+        still = error != null && content == null && picture.shown == null && document == null,
     ) {
-        Box(Modifier.fillMaxSize().background(Theme.Surface.background)) {
+        Box(Modifier.fillMaxSize().onSizeChanged { picture.room = it }.background(Theme.Surface.background)) {
             val c = content
-            val img = image
+            val img = picture.shown
             val doc = document
             val err = error
             when {
@@ -305,16 +308,7 @@ fun FilePreviewView(
                         UnavailableActionButton("Try Again") { scope.launch { load() } }
                     }
                 }
-                img != null -> BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Image(
-                        img.asImageBitmap(), contentDescription = name, contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .sizeIn(maxWidth = maxWidth - Theme.Spacing.gutter * 2, maxHeight = maxHeight - 32.dp)
-                            .aspectRatio(img.width.toFloat() / max(1, img.height))
-                            .clip(RoundedCornerShape(12.dp))
-                            .pressable { lightbox?.show(img, path) },
-                    )
-                }
+                img != null -> PicturePage(picture, img, name, imageFile) { lightbox?.show(img, path, file = imageFile) }
                 doc != null -> key(documentRevision) {
                     if (FileKind.isPDF(name)) PDFDocumentView(doc) else OfficeDocumentView(doc, name)
                 }
@@ -339,6 +333,54 @@ fun FilePreviewView(
             }
         }
     }
+}
+
+/**
+ * A picture opened from its file, with the pixels its page shows. A camera's
+ * photo is 48 MB unpacked whole and its page shows 3 of them; past 100 MB
+ * Android draws no picture at all, and ended the app over it.
+ */
+@Stable
+internal class PictureFile {
+    var shown by mutableStateOf<Bitmap?>(null); private set
+    /** The page's own size, once it has one. */
+    var room by mutableStateOf(IntSize.Zero)
+
+    /** False when [data] is no picture. */
+    suspend fun open(data: ByteArray): Boolean {
+        val box = snapshotFlow { room }.first { it.width > 0 && it.height > 0 }
+        shown = withContext(Dispatchers.Default) { ImageCache.decodePage(data, box.width, box.height, 1f, null) } ?: return false
+        return true
+    }
+
+    /** The page has grown (the phone was turned, the sheet pulled wide): more of what [file] has. */
+    suspend fun fill(file: File) {
+        val box = room
+        ImageCache.page("", null, box.width, box.height, have = shown, file = file)?.let { shown = it }
+    }
+}
+
+@Composable
+internal fun PicturePage(picture: PictureFile, img: Bitmap, name: String, file: File?, onOpen: () -> Unit) {
+    LaunchedEffect(picture.room, file) { if (file != null) picture.fill(file) }
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Image(
+            img.asImageBitmap(), contentDescription = name, contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .sizeIn(maxWidth = maxWidth - Theme.Spacing.gutter * 2, maxHeight = maxHeight - 32.dp)
+                .aspectRatio(img.width.toFloat() / max(1, img.height))
+                .clip(RoundedCornerShape(12.dp))
+                .pressable(onClick = onOpen),
+        )
+    }
+}
+
+/** The picture under its own name, to share and to zoom in to; one of the
+ *  same name from another folder doesn't take its place. */
+internal fun pictureCopy(context: Context, path: String, data: ByteArray): File {
+    val yesterday = System.currentTimeMillis() - 24 * 3600_000L
+    File(context.cacheDir, "pictures").listFiles()?.forEach { if (it.lastModified() < yesterday) it.deleteRecursively() }
+    return tempCopy(context, "pictures/" + Integer.toHexString(path.hashCode()), path.substringAfterLast('/'), data)
 }
 
 /** The bytes under the file's own name: the renderer picks by extension,

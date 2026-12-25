@@ -5,25 +5,18 @@
 
 package me.yetone.alma.agents
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,11 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,7 +43,10 @@ import me.yetone.alma.artifacts.FileKind
 import me.yetone.alma.artifacts.FileNode
 import me.yetone.alma.artifacts.FileRow
 import me.yetone.alma.artifacts.FileRowSkeleton
+import me.yetone.alma.artifacts.PictureFile
+import me.yetone.alma.artifacts.PicturePage
 import me.yetone.alma.artifacts.SourceView
+import me.yetone.alma.artifacts.pictureCopy
 import me.yetone.alma.chat.ImageLightboxView
 import me.yetone.alma.chat.Lightbox
 import me.yetone.alma.chat.LocalLightbox
@@ -75,14 +71,12 @@ import me.yetone.alma.design.NavTitle
 import me.yetone.alma.design.Spinner
 import me.yetone.alma.design.Theme
 import me.yetone.alma.design.iosBottomInset
-import me.yetone.alma.design.pressable
 import me.yetone.alma.design.pressableRow
 import me.yetone.alma.markdown.MarkdownDocument
 import me.yetone.alma.networking.Backend
 import me.yetone.alma.networking.HttpResponse
 import me.yetone.alma.support.Defaults
 import me.yetone.alma.support.Haptics
-import kotlin.math.max
 
 class AgentFilesModel(val paneID: String, private val backend: Backend) {
     var files by mutableStateOf<List<FileNode>>(emptyList()); private set
@@ -307,7 +301,8 @@ internal fun AgentFilePreview(model: AgentFilesModel, path: String, onQuote: (St
     val isMarkdown = FileKind.isMarkdown(name)
 
     var content by remember(path) { mutableStateOf<FileContent?>(null) }
-    var image by remember(path) { mutableStateOf<Bitmap?>(null) }
+    val picture = remember(path) { PictureFile() }
+    var imageFile by remember(path) { mutableStateOf<File?>(null) }
     var error by remember(path) { mutableStateOf<String?>(null) }
     var loading by remember(path) { mutableStateOf(true) }
     var showSource by remember(path) { mutableStateOf(false) }
@@ -317,8 +312,9 @@ internal fun AgentFilePreview(model: AgentFilesModel, path: String, onQuote: (St
         try {
             if (isImage) {
                 val data = model.fileBytes(path)
-                image = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(data, 0, data.size) }
-                    ?: throw AgentError("Not a readable image.")
+                if (!picture.open(data)) throw AgentError("Not a readable image.")
+                // What the full-screen viewer zooms in to.
+                imageFile = withContext(Dispatchers.IO) { runCatching { pictureCopy(context, path, data) }.getOrNull() }
             } else {
                 content = model.fileContent(path)
             }
@@ -359,9 +355,9 @@ internal fun AgentFilePreview(model: AgentFilesModel, path: String, onQuote: (St
             }
         },
     ) {
-        Box(Modifier.fillMaxSize().background(Theme.Surface.background)) {
+        Box(Modifier.fillMaxSize().onSizeChanged { picture.room = it }.background(Theme.Surface.background)) {
             val c = content
-            val img = image
+            val img = picture.shown
             val err = error
             when {
                 loading && c == null && img == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
@@ -370,16 +366,7 @@ internal fun AgentFilePreview(model: AgentFilesModel, path: String, onQuote: (St
                         UnavailableActionButton("Try Again") { scope.launch { load() } }
                     }
                 }
-                img != null -> BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Image(
-                        img.asImageBitmap(), contentDescription = name, contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .sizeIn(maxWidth = maxWidth - Theme.Spacing.gutter * 2, maxHeight = maxHeight - 32.dp)
-                            .aspectRatio(img.width.toFloat() / max(1, img.height))
-                            .clip(RoundedCornerShape(12.dp))
-                            .pressable { lightbox?.show(img, path) },
-                    )
-                }
+                img != null -> PicturePage(picture, img, name, imageFile) { lightbox?.show(img, path, file = imageFile) }
                 c != null -> when {
                     c.tooLarge -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ContentUnavailable("Too large to preview", "doc.zipper", me.yetone.alma.support.ByteCount.file(c.size.toLong()))
