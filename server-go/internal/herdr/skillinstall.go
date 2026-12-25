@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/skills"
 )
 
 // SendSkillName is SEND_SKILL_NAME.
@@ -184,12 +185,18 @@ func unlinkManagedLink(skillDir string) bool {
 // that is that one through a link (SkillLandsOut) gets none: an agent whose
 // skills folder is ~/.agents/skills goes without it, since agy reads that
 // folder too. An agent's link to Alma's copy there gives way to a copy of
-// its own.
+// its own. Any other skill goes to ~/.agents/skills first, and an agent that
+// reads that folder beside its own (skills.HasInAgentsDir) has no second
+// copy: the one Alma wrote before goes.
 func InstallManagedSkill(name, text string, dirs []string) []string {
 	var written []string
 	out := stayOutPlaces(name, dirs)
-	for _, dir := range dirs {
+	for _, dir := range skills.AgentsDirFirst(dirs) {
 		if SkillStaysOut(name, dir) {
+			RemoveManagedSkill(name, []string{dir})
+			continue
+		}
+		if len(out) == 0 && skills.InAgentsDir(name, dirs) != "" && skills.HasInAgentsDir(name, dir, dirs) {
 			RemoveManagedSkill(name, []string{dir})
 			continue
 		}
@@ -284,12 +291,30 @@ func BootSkillsPending(home string, env func(string) string, off []string) []str
 				}
 				continue
 			}
+			if inAgentsDir(s[0], s[1], dirs) && skills.HasInAgentsDir(s[0], dir, dirs) {
+				continue
+			}
 			if f, ok := skillWrite(dir, s[0], s[1]); ok {
 				out = append(out, f)
 			}
 		}
 	}
 	return out
+}
+
+// inAgentsDir: name is in ~/.agents/skills, or an install puts it there.
+func inAgentsDir(name, text string, dirs []string) bool {
+	for _, d := range dirs {
+		if !skills.IsAgentsDir(d) || SkillStaysOut(name, d) {
+			continue
+		}
+		if skills.InAgentsDir(name, dirs) != "" {
+			return true
+		}
+		_, ok := skillWrite(d, name, text)
+		return ok
+	}
+	return false
 }
 
 // AgentSkillsOn is send-skill.ts agentSkillsOn: Settings → General →
