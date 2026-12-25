@@ -1,4 +1,4 @@
-# 514: The models of Claude Code's `modelPicker` setting were missing
+# 515: The models of Claude Code's `modelPicker` setting were missing
 
 **Date**: 2026-12-25
 **Reported by**: runtu (Discord): 25 models set up in Claude Code's `modelPicker.options`, none of them in Alma's model menu.
