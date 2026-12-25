@@ -7,6 +7,7 @@ made by `scripts/shots-chrome-store.mjs`.
 
 ## Listing
 
+- **Item ID**: meaojblmncdbfbkgfefiimiekddebmhd (publisher yetone)
 - **Name**, **summary**: from the package (`_locales`)
 - **Category**: Workflow & Planning
 - **Language**: English; Chinese (Simplified) has its own description
@@ -66,7 +67,7 @@ Lets the Alma desktop app, running on the same computer, carry out the browser t
 
 **debugger**
 
-Alma reads a page, clicks, types and takes screenshots in the tabs it works in, on whichever site the user asked about. The Chrome DevTools Protocol is the only API that does this in a background tab without taking focus from the tab the user is on, and it works with the page's accessibility tree, native dialogs and file inputs. The extension attaches only to tabs it opened in its own tab group, or to a tab the user picked to view from their phone, and detaches about 20 seconds after the last action. Chrome shows its debugging bar meanwhile, and Cancel there stops the task.
+Alma reads a page, clicks, types and takes screenshots in the tabs it works in, on whichever site the user asked about. The Chrome DevTools Protocol is the only API that does this in a background tab without taking focus from the tab the user is on, and it works with the page's accessibility tree, native dialogs and file inputs. The extension attaches only to tabs it opened in its own tab group, or to a tab the user picked to view from their phone, and detaches about 20 seconds after the last action. Chrome shows its debugging bar meanwhile, and Cancel there stops the task. When a task needs it, the Alma app on the same computer passes a JavaScript expression that is evaluated inside the web page through this API (Runtime.evaluate). Nothing is evaluated in the extension itself, and no code is fetched from a server.
 
 **tabs**
 
@@ -88,7 +89,7 @@ Reconnects to the Alma app after it, the browser or the service worker was resta
 
 The Alma app listens on the loopback address. The extension asks it for its connection token and opens a WebSocket to it. No other host is contacted by the extension.
 
-**Remote code**: Yes
+**Remote code**: Yes, where the form asks (it didn't on 2026-12-25, so the debugger text says it too)
 
 All of the extension's own code is in the package. When a task calls for it, the Alma app on the same computer passes a JavaScript expression that is evaluated inside the web page through the Debugger API (chrome.debugger, Runtime.evaluate), as the program policy on remotely hosted code allows for that API. Nothing is evaluated in the extension's own context, and no code is fetched from a server.
 
@@ -106,19 +107,16 @@ Free, public, all regions.
 
 ## Test instructions
 
-The extension works with the Alma desktop app. No account, payment or AI model is needed to test it.
+At most 500 characters.
 
-1. Install Alma from https://alma.now (macOS, Windows or Linux) and open it once.
-2. Add the extension. Within 15 seconds its popup says "Connected to Alma".
-3. In a terminal, run:
-   alma browser open https://example.com
-   A tab group named "Alma" opens behind the current tab, and the page is printed.
-   (Alma adds the alma command when it starts. If the terminal doesn't find it, open a new window, or use its full path: ~/.local/bin/alma on macOS and Linux, %LOCALAPPDATA%\Alma\bin\alma.cmd on Windows.)
-4. alma browser snapshot --interactive
-   Lists the page's controls with refs such as e1.
+```
+Works with the Alma desktop app. No account, payment or AI model needed.
+1. Install Alma from https://alma.now and open it once.
+2. Add the extension. Within 15 s its popup says "Connected to Alma".
+3. In a new terminal: alma browser open https://example.com
+A tab group "Alma" opens behind your tab.
+4. alma browser snapshot --interactive (lists links: e1)
 5. alma browser click e1
-   Follows the link, in the same background tab.
 6. alma browser close
-   Closes that tab.
-
-The current tab stays in front and unchanged throughout.
+If alma isn't found: ~/.local/bin/alma or %LOCALAPPDATA%\Alma\bin\alma.cmd
+```
