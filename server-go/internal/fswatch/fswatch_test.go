@@ -121,6 +121,44 @@ func TestShouldIgnore(t *testing.T) {
 	}
 }
 
+func TestManagerHonorsWorkspaceIgnoreConfig(t *testing.T) {
+	root := t.TempDir()
+	cfgDir := filepath.Join(root, ".alma-snapshots")
+	if err := os.MkdirAll(filepath.Join(root, "projects", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"version":1,"ignorePatterns":["projects/**"]}`
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.json"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "projects", "x", "y.txt"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "src", "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeTree{}
+	m := testManager(f)
+	s := make(sink, 16)
+	sub := m.Start("w", root, s.fn)
+	defer m.Remove("w", sub)
+
+	// Excluded by the workspace's snapshot ignorePatterns: nothing, and
+	// no dirty mark.
+	f.send(EventChange, "projects/x/y.txt")
+	f.send(EventChange, "src/a.txt")
+	if ev := s.next(t); ev.Type != "change" || ev.Path != "src/a.txt" {
+		t.Fatalf("got %+v, want only src/a.txt", ev)
+	}
+	s.none(t, 100*time.Millisecond)
+}
+
 // fakeTree is a WatchFunc whose events the test sends.
 type fakeTree struct {
 	mu      sync.Mutex

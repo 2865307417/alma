@@ -31,11 +31,15 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/snapshots"
 )
 
 // Node's constants.
@@ -117,6 +121,41 @@ func ShouldIgnore(rel string) bool {
 	return false
 }
 
+// loadIgnore reads the workspace's snapshot config
+// (.alma-snapshots/config.json ignorePatterns) as the globs the watcher
+// leaves out too. The snapshot scan skips exactly these, so a workspace that
+// excludes a generated folder there (say "projects/**") no longer gets
+// change events for the files under it either. A missing or unreadable
+// config is no excludes.
+func loadIgnore(root string) []*regexp.Regexp {
+	b, err := os.ReadFile(filepath.Join(root, ".alma-snapshots", "config.json"))
+	if err != nil {
+		return nil
+	}
+	v, err := jsonx.Parse(b)
+	if err != nil {
+		return nil
+	}
+	o, ok := jsonx.AsObject(v)
+	if !ok {
+		return nil
+	}
+	return snapshots.CompileIgnoreGlobs(o.Val("ignorePatterns"))
+}
+
+// ignores is ShouldIgnore plus the workspace's own ignorePatterns.
+func (w *watch) ignores(rel string) bool {
+	if ShouldIgnore(rel) {
+		return true
+	}
+	for _, re := range w.ignore {
+		if re.MatchString(rel) {
+			return true
+		}
+	}
+	return false
+}
+
 // Event is a FileChangeEvent.
 type Event struct {
 	Type      string // add, change, unlink, addDir
@@ -165,6 +204,11 @@ type watch struct {
 	events chan rawEvent
 	stop   chan struct{}
 	done   chan struct{}
+	// ignore are the workspace's own excludes: the snapshot config's
+	// ignorePatterns (.alma-snapshots/config.json), read when the watcher
+	// starts. Glob patterns, matched on the "/"-separated path relative to
+	// root, the way snapshots.shouldIgnore matches them.
+	ignore []*regexp.Regexp
 }
 
 type rawEvent struct {
@@ -232,6 +276,7 @@ func (m *Manager) Start(workspaceID, workspacePath string, fn func(Event)) *Sub 
 		watchFn = WatchTree
 	}
 	w.root = workspacePath
+	w.ignore = loadIgnore(workspacePath)
 	w.events = make(chan rawEvent, eventQueueSize)
 	w.stop = make(chan struct{})
 	w.done = make(chan struct{})
@@ -364,7 +409,7 @@ func (w *watch) loop() {
 				continue
 			}
 			rel := strings.ReplaceAll(ev.name, `\`, "/")
-			if ShouldIgnore(rel) {
+			if w.ignores(rel) {
 				continue
 			}
 			if m.OnDirty != nil {

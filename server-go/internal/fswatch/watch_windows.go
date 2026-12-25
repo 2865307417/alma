@@ -20,9 +20,15 @@ func isPlatformUnsupportedWatchErr(err error) bool {
 // this filter; ADDED, REMOVED and both RENAMED halves are a rename,
 // MODIFIED a change. A buffer overflow (no entries) reports no name, which
 // Node's watchTree drops.
+//
+// The filter is libuv's uv_fs_event_start mask exactly: no
+// FILE_NOTIFY_CHANGE_LAST_ACCESS. NTFS records the last access time on every
+// read, so with that bit a reader that touches a whole tree (a snapshot
+// scan, an indexer, an antivirus) turns into a change flood for every file
+// it reads — 87k reads ran the watcher at ~100 events/s for minutes.
 const winFilter = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME |
 	windows.FILE_NOTIFY_CHANGE_ATTRIBUTES | windows.FILE_NOTIFY_CHANGE_SIZE |
-	windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_LAST_ACCESS |
+	windows.FILE_NOTIFY_CHANGE_LAST_WRITE |
 	windows.FILE_NOTIFY_CHANGE_CREATION | windows.FILE_NOTIFY_CHANGE_SECURITY
 
 type winTree struct {
