@@ -32,6 +32,13 @@ type msgSubRun struct {
 
 	acc       *api.Accumulator
 	streaming bool
+	ended     bool // its completed frame came: a late snapshot does not start it again
+}
+
+// stuck: the run is being written, but its frames cannot be added, because
+// the part of the stream before them is missing.
+func (r *msgSubRun) stuck() bool {
+	return r.streaming && r.acc != nil && (r.acc.Waiting() || r.acc.HasGap())
 }
 
 // msgSubKeyTime is the timestamp a run id ends with (subagent-<task>-<ts>).
@@ -173,20 +180,28 @@ func (a *App) msgSubOnEvent(typ string, data json.RawMessage) {
 		if ev.Message != nil {
 			r.acc.MergeSnapshot(api.Message{ID: r.key, ThreadID: r.threadID, Message: *ev.Message})
 		}
-		r.streaming = true
+		r.streaming, r.ended = true, false
 	case "subagent_message_delta":
-		r.streaming = true
+		if !known && a.client != nil {
+			r.acc.AwaitBase()
+		}
+		r.streaming, r.ended = true, false
 		r.acc.Apply(ev.Deltas)
-		if !known {
+		if r.stuck() {
 			a.msgSubFetchLive(r.threadID, true)
 		}
 	case "subagent_message_completed":
 		r.acc.Apply(ev.Deltas)
 		if ev.FinalMessage != nil {
-			r.acc.MergeSnapshot(api.Message{ID: r.key, ThreadID: r.threadID, Message: *ev.FinalMessage})
+			final := api.Message{ID: r.key, ThreadID: r.threadID, Message: *ev.FinalMessage}
+			if r.acc.Waiting() || r.acc.HasGap() {
+				r.acc = api.NewAccumulator(final) // nothing here is worth merging
+			} else {
+				r.acc.MergeSnapshot(final)
+			}
 		}
 		r.acc.Finalize()
-		r.streaming = false
+		r.streaming, r.ended = false, true
 		if tid != "" {
 			still := false
 			for _, other := range s.subs {
@@ -219,6 +234,15 @@ func (a *App) msgSubEnsure(threadID string) {
 		return
 	}
 	s.subLoaded[threadID] = true
+	a.msgSubFetchRows(threadID)
+	a.msgSubFetchLive(threadID, false)
+}
+
+// msgSubFetchRows takes a thread's persisted runs. The row of a run being
+// written lags its stream and has no sequence, so frames wait for the live
+// snapshot; the row is shown until then.
+func (a *App) msgSubFetchRows(threadID string) {
+	s := a.msgTools()
 	cl := a.client
 	go func() {
 		rows, err := cl.MsgSubagentMessages(a.ctx, threadID)
@@ -232,7 +256,12 @@ func (a *App) msgSubEnsure(threadID string) {
 				if key == "" {
 					key = strings.TrimPrefix(row.ID, threadID+"--")
 				}
-				if old := s.subs[key]; old != nil && old.streaming {
+				m := *row
+				m.ID = key
+				if old := s.subs[key]; old != nil && (old.streaming || old.ended) {
+					if old.streaming {
+						old.acc.Show(m)
+					}
 					continue
 				}
 				ctx := api.MsgSubagentContext{ThreadID: threadID, SubagentMessageID: key,
@@ -242,55 +271,95 @@ func (a *App) msgSubEnsure(threadID string) {
 					ctx.ParentToolCallID = *row.ParentToolCallID
 				}
 				r := s.subRun(ctx)
-				m := *row
-				m.ID = key
 				r.acc = api.NewAccumulator(m)
+				r.acc.AwaitBase()
 				r.streaming = false
 			}
 		})
 	}()
-	a.msgSubFetchLive(threadID, false)
 }
 
-// msgSubFetchLive takes the runs still streaming, at most every 2s when a
-// delta asked for it.
-func (a *App) msgSubFetchLive(threadID string, throttled bool) {
+// msgSubRetry is how long a run whose stream has a hole waits before the
+// next ask for its snapshot.
+var msgSubRetry = 2 * time.Second
+
+// msgSubFetchLive takes the runs still streaming, with the sequence each
+// snapshot stands at. A frame that asks (quiet) does not while an ask is
+// under way or due: as long as a run of the thread is stuck, the answer
+// leads to the next one.
+func (a *App) msgSubFetchLive(threadID string, quiet bool) {
 	s := a.msgTools()
-	if threadID == "" || a.client == nil {
+	if threadID == "" || a.client == nil || quiet && s.liveAsk[threadID] {
 		return
 	}
-	if throttled && time.Since(s.liveAt[threadID]) < 2*time.Second {
-		return
-	}
-	s.liveAt[threadID] = time.Now()
+	s.liveAsk[threadID] = true
 	cl := a.client
 	go func() {
 		live, err := cl.MsgLiveSubagents(a.ctx, threadID)
-		if err != nil {
-			return
-		}
 		a.update(func() {
-			wasRunning := a.msgSubHasRunning(threadID)
-			delete(s.subSnap, threadID)
-			for _, l := range live {
-				if l.Context.ThreadID == "" {
-					l.Context.ThreadID = threadID
-				}
-				r := s.subRun(l.Context)
-				if l.LastSeq < r.acc.LastSeq {
-					continue
-				}
-				acc := api.NewAccumulator(api.Message{ID: r.key, ThreadID: threadID, Message: l.Message})
-				acc.LastSeq = l.LastSeq
-				r.acc, r.streaming = acc, true
+			delete(s.liveAsk, threadID)
+			wait := msgSubRetry
+			if err != nil {
+				wait *= 3
+			} else {
+				a.msgSubTakeLive(threadID, live)
 			}
-			if a.msgSubHasRunning(threadID) != wasRunning {
-				a.sb.gtdRev++
-				a.sbTouch()
-				a.ux22AwakeSync()
-			}
+			a.msgSubUnstick(threadID, wait)
 		})
 	}()
+}
+
+// msgSubTakeLive bases the listed runs on their snapshots.
+func (a *App) msgSubTakeLive(threadID string, live []api.MsgLiveSubagent) {
+	s := a.msgTools()
+	wasRunning := a.msgSubHasRunning(threadID)
+	delete(s.subSnap, threadID)
+	for _, l := range live {
+		if l.Context.ThreadID == "" {
+			l.Context.ThreadID = threadID
+		}
+		r := s.subRun(l.Context)
+		if r.ended {
+			continue // it ended while the answer was on its way
+		}
+		r.acc.Rebase(api.Message{ID: r.key, ThreadID: threadID, Message: l.Message}, l.LastSeq)
+		r.streaming = true
+	}
+	if a.msgSubHasRunning(threadID) != wasRunning {
+		a.sb.gtdRev++
+		a.sbTouch()
+		a.ux22AwakeSync()
+	}
+}
+
+// msgSubUnstick asks again after wait, while a run of the thread is
+// stuck. Until a snapshot helps, its card follows the stored copy: a server
+// before 0.4.3042 can leave a run out of the live list.
+func (a *App) msgSubUnstick(threadID string, wait time.Duration) {
+	s := a.msgTools()
+	stuck := false
+	for _, r := range s.subs {
+		if r.threadID == threadID && r.stuck() {
+			stuck = true
+			r.acc.AwaitBase()
+		}
+	}
+	if !stuck || s.liveAsk[threadID] || a.ctx.Err() != nil {
+		return
+	}
+	a.msgSubFetchRows(threadID)
+	s.liveAsk[threadID] = true
+	time.AfterFunc(wait, func() {
+		a.update(func() {
+			delete(s.liveAsk, threadID)
+			for _, r := range s.subs {
+				if r.threadID == threadID && r.stuck() {
+					a.msgSubFetchLive(threadID, false)
+					return
+				}
+			}
+		})
+	})
 }
 
 // msgSubSettle runs when a thread's reply ends: a run still marked

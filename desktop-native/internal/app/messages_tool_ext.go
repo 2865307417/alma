@@ -23,7 +23,7 @@ type msgToolStore struct {
 	subs      map[string]*msgSubRun // subagent runs, by subagentMessageId
 	subSnap   map[string]bool       // threads reported as having live subagents in generating_snapshot
 	subLoaded map[string]bool       // threads whose persisted runs were fetched
-	liveAt    map[string]time.Time  // threads whose live snapshots were last fetched
+	liveAsk   map[string]bool       // threads whose live snapshots are being fetched, or will be soon
 
 	ptc      map[string][]msgPtcCall // live inner calls, by run_script toolCallId
 	ptcOrder []string
@@ -45,7 +45,7 @@ func (a *App) msgTools() *msgToolStore {
 	s := msgToolStores[a]
 	if s == nil {
 		s = &msgToolStore{
-			subs: map[string]*msgSubRun{}, subSnap: map[string]bool{}, subLoaded: map[string]bool{}, liveAt: map[string]time.Time{},
+			subs: map[string]*msgSubRun{}, subSnap: map[string]bool{}, subLoaded: map[string]bool{}, liveAsk: map[string]bool{},
 			ptc: map[string][]msgPtcCall{}, skill: map[string]*msgSkillProgress{},
 			open: map[string]bool{}, taskSet: map[string]bool{}, taskShown: map[string]bool{}, foldedMsg: map[string]bool{}, typedAt: map[string]time.Time{},
 		}

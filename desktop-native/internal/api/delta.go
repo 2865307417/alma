@@ -110,6 +110,8 @@ type Accumulator struct {
 	Epoch   string
 	LastSeq int64
 	seeded  bool
+	// waiting: the message the deltas build on is not here yet (AwaitBase)
+	waiting bool
 	pending map[int64]Delta
 	// streaming output for tool parts that have not been added yet
 	pendingStream map[string]*StreamOutput
@@ -139,6 +141,61 @@ func (a *Accumulator) HasGap() bool { return len(a.pending) > 0 }
 
 // PendingCount returns how many deltas are buffered behind a missing seq.
 func (a *Accumulator) PendingCount() int { return len(a.pending) }
+
+// AwaitBase holds the sequenced deltas from now on, because the message they
+// build on is not here: their part indexes would name the wrong parts, or
+// none. Rebase gives it. A stream that starts at its first delta needs none.
+func (a *Accumulator) AwaitBase() { a.waiting = true }
+
+// Waiting reports whether deltas are held until Rebase.
+func (a *Accumulator) Waiting() bool { return a.waiting }
+
+// Show puts a copy of the message of an unknown sequence on screen until
+// Rebase brings one the held deltas can follow.
+func (a *Accumulator) Show(m Message) {
+	if !a.waiting {
+		return
+	}
+	snap := m.Clone()
+	preserveLiveToolParts(&a.Msg, &snap)
+	a.Msg = snap
+}
+
+// Rebase takes the server's own copy of the message as of seq, and adds the
+// deltas held behind it. It reports whether the copy was used: one older
+// than what is here is not, unless this accumulator waits for its base.
+func (a *Accumulator) Rebase(m Message, seq int64) bool {
+	if !a.waiting && (seq < a.LastSeq || seq == a.LastSeq && len(a.pending) == 0) {
+		return false
+	}
+	snap := m.Clone()
+	preserveLiveToolParts(&a.Msg, &snap)
+	a.Msg = snap
+	a.LastSeq, a.seeded, a.waiting = seq, true, false
+	for s := range a.pending {
+		if s <= seq {
+			delete(a.pending, s)
+		}
+	}
+	a.drainPending()
+	return true
+}
+
+// hold buffers a delta of a stream that waits for its base. A full buffer
+// lets the oldest go: the base will be newer than those.
+func (a *Accumulator) hold(d Delta) {
+	if _, have := a.pending[d.Seq]; !have && len(a.pending) >= MaxPendingDeltas {
+		oldest := d.Seq
+		for s := range a.pending {
+			oldest = min(oldest, s)
+		}
+		if oldest == d.Seq {
+			return
+		}
+		delete(a.pending, oldest)
+	}
+	a.pending[d.Seq] = d
+}
 
 // AdoptSnapshotEarly attaches deltas that arrived before a row was first
 // discovered via an authoritative HTTP fetch (when message_added was lost).
@@ -183,6 +240,13 @@ func (a *Accumulator) Apply(batch []Delta) bool {
 			} else if d.StreamEpoch != a.Epoch {
 				continue
 			}
+		}
+		if a.waiting {
+			if d.Seq != 1 || len(a.Msg.Message.Parts) > 0 {
+				a.hold(d)
+				continue
+			}
+			a.waiting = false // the start of the stream: nothing came before
 		}
 		if d.Seq <= a.LastSeq {
 			continue

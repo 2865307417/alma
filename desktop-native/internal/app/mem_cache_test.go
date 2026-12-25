@@ -345,7 +345,6 @@ func TestPruneThreadCachesAndIdleSubRuns(t *testing.T) {
 	mt.subs["sub-stream-evict"] = &msgSubRun{threadID: "t-evict", streaming: true}
 	mt.subs["sub-active"] = &msgSubRun{threadID: "t-active", streaming: false}
 	mt.subLoaded["t-evict"] = true
-	mt.liveAt["t-evict"] = time.Now()
 	for i := range maxIdleSubRuns + 10 {
 		mt.subs[fmt.Sprintf("sub-idle-%d", i)] = &msgSubRun{threadID: fmt.Sprintf("t-other-%d", i), streaming: false}
 	}

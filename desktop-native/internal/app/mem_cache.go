@@ -460,7 +460,6 @@ func (a *App) pruneThreadCaches(id string, ts *threadState) {
 			}
 		}
 		delete(mt.subLoaded, id)
-		delete(mt.liveAt, id)
 		a.trimIdleSubRuns(mt)
 	}
 }
@@ -486,7 +485,6 @@ func (a *App) trimIdleSubRuns(mt *msgToolStore) {
 		k := idleKeys[i]
 		if r := mt.subs[k]; r != nil && r.threadID != "" {
 			delete(mt.subLoaded, r.threadID)
-			delete(mt.liveAt, r.threadID)
 		}
 		delete(mt.subs, k)
 	}

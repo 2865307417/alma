@@ -16,6 +16,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"time"
@@ -409,18 +410,34 @@ func threadRunStatus(id, title string, a runActivity, outcome *threads.TurnOutco
 	return out
 }
 
+// liveSubagentRuns is the subagent runs Go streams (turns.Runner).
+type liveSubagentRuns interface {
+	HasLiveSubagents(threadID string) bool
+	LiveSubagentSnapshots(threadID string) []any
+}
+
 // subagentsLiveIdle is GET /api/threads/:threadId/subagents/live while
 // Node is idle (server.ts getLiveSubagentSnapshots): Node's
 // subagentAccumulators of a process that never started are empty, so the
 // list is the subagent messages Go itself streams (a Node-less turn's Task,
 // turns.Runner.LiveSubagentSnapshots, G32c), [] when none. Kill switch
 // ALMA_NODE_GEN_LAZY_SUBAGENTS=1.
+//
+// With Node up, its list lacks the runs Go streams: they are added to it.
 func (s *Server) subagentsLiveIdle(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
-	if !s.idleFor("SUBAGENTS") || s.Threads == nil || s.Threads.Gen() == nil {
+	if s.Threads == nil || s.Threads.Gen() == nil {
 		return httpx.ErrDefer
 	}
 	threadID := router.Param(r, "threadId")
-	tr, _ := s.Threads.Turns.(*turns.Runner)
+	tr, _ := s.Threads.Turns.(liveSubagentRuns)
+	if !s.idleFor("SUBAGENTS") {
+		if tr == nil || !tr.HasLiveSubagents(threadID) {
+			return httpx.ErrDefer
+		}
+		nodes := s.nodeSubagentsLive(r) // before Go's own: they are the newer for it
+		httpx.JSON(w, r, http.StatusOK, mergeLiveSubagents(tr.LiveSubagentSnapshots(threadID), nodes))
+		return nil
+	}
 	if tr == nil {
 		if s.Threads.Gen().Busy(threadID) {
 			return httpx.ErrDefer
@@ -430,4 +447,62 @@ func (s *Server) subagentsLiveIdle(w http.ResponseWriter, r *http.Request, _ []b
 	}
 	httpx.JSON(w, r, http.StatusOK, tr.LiveSubagentSnapshots(threadID))
 	return nil
+}
+
+// nodeLiveWait bounds the wait for Node's half of the list: a Node that is
+// still starting streams no run.
+var nodeLiveWait = 3 * time.Second
+
+// nodeSubagentsLive is Node's answer to r, nil when it gives none in time.
+func (s *Server) nodeSubagentsLive(r *http.Request) []any {
+	if s.Proxy == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), nodeLiveWait)
+	defer cancel()
+	req := r.Clone(ctx)
+	for _, k := range []string{"Accept-Encoding", "If-None-Match", "If-Modified-Since"} {
+		req.Header.Del(k) // the body is read here
+	}
+	rec := httptest.NewRecorder()
+	s.Proxy.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		return nil
+	}
+	v, err := jsonx.Parse(rec.Body.Bytes())
+	if err != nil {
+		return nil
+	}
+	list, _ := v.([]any)
+	return list
+}
+
+// mergeLiveSubagents is Go's snapshots followed by Node's of other runs.
+func mergeLiveSubagents(goes, nodes []any) []any {
+	id := func(v any) string {
+		b, err := jsonx.Parse(jsonx.Marshal(v))
+		if err != nil {
+			return ""
+		}
+		o, _ := jsonx.AsObject(b)
+		if o == nil {
+			return ""
+		}
+		c, _ := jsonx.AsObject(o.Val("context"))
+		if c == nil {
+			return ""
+		}
+		k, _ := c.Val("subagentMessageId").(string)
+		return k
+	}
+	seen := map[string]bool{}
+	for _, v := range goes {
+		seen[id(v)] = true
+	}
+	for _, v := range nodes {
+		if k := id(v); k == "" || !seen[k] {
+			goes = append(goes, v)
+		}
+	}
+	return goes
 }
