@@ -25,7 +25,7 @@ Schema:
   "worth": boolean,
   "title": string,                     // <=80 chars, concrete, names things ("Review PR #282 screen-capture service")
   "description": string,               // 2-4 sentences; WHAT got done and WHY; avoid filler like "browsed", "looked at"
-  "project": string | null,            // canonical project/codebase/workspace this belongs to (e.g. "alma", "tokenspeed", "littlebird"). null if unclear/mixed.
+  "project": string | null,            // canonical project/codebase/workspace this belongs to (e.g. "alma", "tokenspeed"). null if unclear/mixed.
   "topics": string[],                  // 1-5 short tags for clustering ("grpc", "activity-recorder", "onboarding-flow")
   "highlights": string[],              // 1-3 ultra-short bullets of accomplishments/decisions ("Shipped PR #282 activity recorder", "Decided to self-host grpc proto"). Empty if nothing concrete.
   "entities": {

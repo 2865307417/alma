@@ -1,7 +1,5 @@
 /**
- * Per-app AX-tree parsers — the Alma equivalent of LittleBird's
- * `ContextKit_LBJSParser.bundle/JSParsers/`. Instead of JavaScriptCore
- * sandboxing, we run TS modules directly in the main process.
+ * Per-app AX-tree parsers: TS modules run directly in the main process.
  *
  * A parser takes a structured AX tree (flat list of text-bearing nodes
  * with role/depth/url) emitted by the Swift binary's `traverse-tree`

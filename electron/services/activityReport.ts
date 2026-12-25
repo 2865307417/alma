@@ -1,7 +1,7 @@
 /**
  * Activity Report Generator
  *
- * Produces a rich, LittleBird-style daily work journal from captured sessions.
+ * Produces a rich daily work journal from captured sessions.
  *
  * Pipeline:
  *   1. Load all analyzed sessions for the requested date.

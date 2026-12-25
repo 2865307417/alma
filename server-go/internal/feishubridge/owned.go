@@ -1,14 +1,12 @@
 package feishubridge
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"mime/multipart"
 	"net/textproto"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -25,8 +23,8 @@ import (
 // FeishuBridge (the child env ALMA_GO_FEISHU_BOT=1): the bridge's life —
 // initializeFeishuBot at boot, restartFeishuBot on a settings change or a
 // finished connect flow, stop on disconnect — is here, with the FeishuBot
-// transport (transport.go), the photo and file sends, the owner's selfie
-// shortcut and the tool results' files. Node is called only for what lives
+// transport (transport.go), the photo and file sends and the tool
+// results' files. Node is called only for what lives
 // in its process: the local whisper model, and the rare thread write
 // chanops leaves to it (ErrNode), through a headless FeishuBridge Node makes
 // for the id "go-<brand>" (go-brain-wire setFallback).
@@ -480,54 +478,6 @@ func (b *Bot) ownedToolResultFiles(chatID, threadID, assistantMessageID string, 
 }
 
 var toolImageExts = map[string]bool{"jpg": true, "jpeg": true, "png": true, "gif": true, "webp": true, "bmp": true, "svg": true, "tiff": true, "heic": true, "heif": true, "avif": true}
-
-// selfiePrompt is inboundShortcut's local-model prompt.
-const selfiePrompt = "beautiful young asian woman with long black hair, big eyes, round face, natural makeup, wearing black lace camisole, sensual pose, soft warm bedroom lighting, candid photo, real skin texture, shot on iphone"
-
-// ownedSelfie is inboundShortcut's NSFW selfie shortcut (true: answered).
-func (b *Bot) ownedSelfie(m inboundMessage) bool {
-	if m.isGroup {
-		return false
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false
-	}
-	owner := readOwnerInfo(home)
-	if owner.feishuID == "" || m.userID != owner.feishuID || !chanops.SelfieAsk(m.text, false) {
-		return false
-	}
-	b.bridgeLog("[FeishuBridge] NSFW selfie request detected from owner in DM, using local model")
-	ctx, cancel := context.WithTimeout(b.ctx, selfieWait)
-	defer cancel()
-	bin := selfieBinary
-	if b.s.cfg.SelfieBin != "" {
-		bin = b.s.cfg.SelfieBin
-	}
-	out, err := exec.CommandContext(ctx, bin, "selfie", "local", selfiePrompt).Output()
-	if err != nil {
-		msg := err.Error()
-		if ctx.Err() != nil {
-			msg = "Command failed: " + bin + " selfie local " + selfiePrompt
-		}
-		b.bridgeLog("[FeishuBridge] NSFW selfie local generation failed:", msg)
-		return false
-	}
-	sc := bufio.NewScanner(bytes.NewReader([]byte(jsonx.TrimJS(jsonx.DecodeUTF8(out)))))
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for sc.Scan() {
-		l := sc.Text()
-		if strings.Contains(l, "/tmp/") || strings.Contains(l, ".png") || strings.Contains(l, ".jpg") {
-			p := jsonx.TrimJS(l)
-			if exists(p) {
-				b.sendPhoto(m.chatID, p, "来啦~ 😏", "", false)
-				return true
-			}
-			return false
-		}
-	}
-	return false
-}
 
 // whisperKey is transcribeAudio's remote key: the first OpenAI provider
 // with a real key and no base URL.

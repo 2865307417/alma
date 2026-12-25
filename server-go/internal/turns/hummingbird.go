@@ -48,7 +48,7 @@ func HummingbirdChildEnv(env []string, url string) []string {
 // HummingbirdGuidance is the system prompt's QuickChat section (with the
 // two newlines that join it).
 const HummingbirdGuidance = "\n\n<hummingbird_context_guidance>\n" +
-	"QuickChat messages may be prefixed with LittleBird-style XML tags capturing what was on the user's screen the moment they summoned you. Read but do not echo them back.\n" +
+	"QuickChat messages may be prefixed with XML tags capturing what was on the user's screen the moment they summoned you. Read but do not echo them back.\n" +
 	"\n" +
 	"- `<front-app name=\"...\" bundle-id=\"...\" window=\"...\" url=\"...\"/>`: which app was frontmost and the active window title / URL. Use to ground the scene.\n" +
 	"- `<text-selection>...</text-selection>`: text the user had HIGHLIGHTED at summon time. Treat this as the most likely target of their question — it's almost always what \"this\", \"it\", \"that\" refers to. Quote short spans when confirming you're looking at the right thing.\n" +

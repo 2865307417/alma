@@ -7,7 +7,7 @@
 //
 // Node keeps the FeishuBot — the lark-cli event consumer, the message
 // fetch, the mention filter and the downloads — and the pieces that need its
-// process: the owner's selfie shortcut, the turn's parts and ephemeral
+// process: the turn's parts and ephemeral
 // context (the group history and the quoted reply live in the bot), and the
 // sends themselves (lark-cli, with the bot's group history bookkeeping).
 // G20 moved the chat log, the workspace and thread writes, and the empty
@@ -78,12 +78,10 @@ type Config struct {
 	StatePath func(brand string) string
 	// G21a (owned.go): the whole bot is Go's (BotInGo(), fixed at
 	// startup); Profile is the brand's lark-cli manager (connected, its
-	// profileArgs()); Fetch is networkFetch for the whisper upload; SelfieBin
-	// overrides /usr/local/bin/alma (tests).
-	BotInGo   bool
-	Profile   func(brand string) (configured bool, profileArgs []string)
-	Fetch     func(ctx context.Context, url string, headers [][2]string, body []byte) (status int, resp []byte, err error)
-	SelfieBin string
+	// profileArgs()); Fetch is networkFetch for the whisper upload.
+	BotInGo bool
+	Profile func(brand string) (configured bool, profileArgs []string)
+	Fetch   func(ctx context.Context, url string, headers [][2]string, body []byte) (status int, resp []byte, err error)
 	// ResolveGroupBot routes group chat messages to a joined multi-bot persona.
 	ResolveGroupBot func(ctx context.Context, platform, chatID, text string) (botID, model, badge string, ok bool)
 	// BoundChannel is the chat's partner binding (chanbind): a bound

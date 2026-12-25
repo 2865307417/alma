@@ -15,9 +15,7 @@ import (
 // that Go now answers itself (server-go/PLAN.md G20).
 //
 //	threads  workspace (getWorkspaceIdForChannel), create-thread, update-thread
-//	log      chat-log (appendChatLog), inbound (its log line; the owner's
-//	         selfie shortcut stays Node's: a DM whose text matches its
-//	         pattern still goes there)
+//	log      chat-log (appendChatLog), inbound (its log line)
 //	signals  commitment (detectCommitment)
 //	media    media, when sendReplyMedia would send nothing (no voice, no
 //	         file path, no image part, no tool-result file)
@@ -87,25 +85,18 @@ func (b *Bot) chatLog(channelID, from, text string, isBot bool) error {
 	return err
 }
 
-// inbound is the 'inbound' call: handled is true when the owner's selfie
-// shortcut answered.
-func (b *Bot) inbound(m inboundMessage) (handled bool, err error) {
-	ask := !m.isGuild && chanops.SelfieAsk(m.text, true)
-	// G21c: the owner's selfie DM is answered here with Go's own bot.
-	selfieGo := b.own != nil && inGo(EnvNodeSelfie)
-	if inGo(EnvNodeLog) && (!ask || selfieGo) {
+// inbound writes an inbound message's chat log line (the 'inbound' call).
+func (b *Bot) inbound(m inboundMessage) error {
+	if inGo(EnvNodeLog) {
 		from := m.username
 		if from == "" {
 			from = m.userID
 		}
 		chanops.ChatLog("discord", m.channelID, from, m.text, false, "", time.Now(), m.userMessageID)
-		return ask && b.dmSelfie(m), nil
+		return nil
 	}
-	v, err := b.call("inbound", obj("channelId", m.channelID, "userId", m.userID, "text", m.text, "username", optStr(m.username), "userMessageId", optStr(m.userMessageID), "isGuild", m.isGuild))
-	if err != nil {
-		return false, err
-	}
-	return get(v, "handled") == true, nil
+	_, err := b.call("inbound", obj("channelId", m.channelID, "userId", m.userID, "text", m.text, "username", optStr(m.username), "userMessageId", optStr(m.userMessageID), "isGuild", m.isGuild))
+	return err
 }
 
 // commitmentPrompt is discord-bridge.ts detectCommitment's, verbatim.

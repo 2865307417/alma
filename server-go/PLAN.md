@@ -12942,7 +12942,7 @@ leave call sites keep calling the Node bot directly, as they do today.
   - `bot` (`sendTyping` and `setReaction` only);
   - `send`, the 2000-character split and the send dedup map, which the
     `/api/discord` routes share;
-  - `inbound` (the chat log and the owner's selfie shortcut);
+  - `inbound` (the chat log);
   - `workspace`, `create-thread`, `update-thread`;
   - `turn-input` (parts, images, files, people profile and avatar cache,
     ephemeral context);
@@ -13019,7 +13019,7 @@ pass. The change was then restored.
 - **Go → Node: `/__alma_go/feishu-rt {op:'bridge', id, call, args}`**
   (10-minute client): `bot` (sendMessage, sendMessageWithOutcome,
   addReaction, removeReaction, sendPhoto, sendFile only), `inbound` (chat
-  log and the NSFW shortcut), `workspace`, `create-thread`,
+  log), `workspace`, `create-thread`,
   `update-thread`, `turn-input` (reply quote, hints, history, profiles,
   people, images), `chat-log`, `tool-result-files`.
 - **Stays in Node, with Node as the fallback:** the whole FeishuBot: the
@@ -20917,11 +20917,7 @@ bot no longer keeps a lazy Node (G19) up.
   whose parts Node would read differently, an unknown voice-classifier
   answer path or `ALMA_NODE_DC_REPLY_MEDIA=1` leaves them to Node's
   'media' / 'fallback-image' ops.
-- **G21c-3: the owner's selfie DM in Go** (`discordbridge/selfie.go`):
-  inboundShortcut's NSFW selfie — `alma selfie local <prompt>` (prompt by
-  the DM's keywords), the first path line sent as a photo, "来啦~ 😏";
-  a failed run falls through to the turn. `ALMA_NODE_DC_SELFIE=1` hands
-  it to Node's 'inbound' op.
+- **G21c-3** (a selfie shortcut) was removed on 2026-12-25.
   - Check: TestCtDiscordG21cMedia (golden recorded from Node: a reply
     naming a PNG, an OGG, a PDF and a bad MP3 — 5 sends; tts.auto smart
     with a TEXT and a VOICE answer, the classifier's messages and token
@@ -20938,15 +20934,6 @@ bot no longer keeps a lazy Node (G19) up.
     An enabled Discord / Feishu bot with database providers now takes no
     other Node path.
 - **G21c-4: the two checks G21c lacked.**
-  - The selfie split in `inbound` (unit `TestSelfieInbound`, through
-    `b.inbound` with Go's own bot and a fake `alma` script):
-    - the owner's DM with a keyword runs `alma selfie local <prompt>` and
-      sends the photo (the `selfieSend` seam);
-    - another user, a guild message or a DM with no keyword is not
-      handled and runs nothing;
-    - a failed run falls through to the turn and sends nothing;
-    - no call reaches Node, except with `ALMA_NODE_DC_SELFIE=1`, which
-      sends exactly one `inbound`.
   - A voice reply that really sends voice: Node's textToSpeech returns
     `~/.config/alma/tts/ct-voice.wav` when `ALMA_TEST_AUTH_BASE` is set (the
     contract suite only; the sandbox home). TestCtDiscordG21cMedia's VOICE
@@ -20956,10 +20943,7 @@ bot no longer keeps a lazy Node (G19) up.
   - vet (with `-tags contract`) and `-race` on discordbridge are clean;
     `tsc -p tsconfig.node.json` 0.
   - Sabotage:
-    - Go's speak not sending fails G21cMedia ("smart-voice: 1 of 2 sends");
-    - a failed run reported as handled fails TestSelfieInbound;
-    - both guild guards dropped (inbound's ask and dmSelfie's) fails its
-      guild case. Either guard alone holds.
+    - Go's speak not sending fails G21cMedia ("smart-voice: 1 of 2 sends").
 
 
 ## G20: Discord and Feishu turns without Node's brain ops (2026-11-24, Node 9f6fd87ba; origin/main 4ecf36dbd)
@@ -20985,8 +20969,7 @@ shared code is in `internal/chanops`.
   - log: `chat-log` and `inbound` (appendChatLog into
     `~/.config/alma/groups/<discord|feishu>_<chat>_<UTC day>.log`; Discord's
     bot tag `[<from> (BOT)]`, Feishu's `[Alma]` and `feishu_` also for
-    Lark). A DM whose text matches the selfie pattern still goes to Node's
-    `inbound` (the owner check and `alma selfie local`). Kill switches
+    Lark). Kill switches
     `ALMA_NODE_DC_LOG`, `ALMA_NODE_FS_LOG`.
   - Discord signals: `commitment` (detectCommitment's prompt verbatim, sha
     pinned in g20_test.go, through toolgen with the tool model). Kill switch

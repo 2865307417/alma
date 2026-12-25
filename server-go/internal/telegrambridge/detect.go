@@ -227,7 +227,7 @@ func (b *Bot) processDetection(chatID int64) {
 		isReplyToAlma = isReplyToAlma || strictEq(id, present, botID)
 	}
 	allText := strings.Join(texts, " ")
-	mentionsOtherBot := strings.Contains(allText, "bub") || strings.Contains(allText, "bob")
+	mentionsOtherBot := otherBotRe.MatchString(allText)
 	mentionsAlma := strings.Contains(allText, "alma") || botUsername != "" && strings.Contains(allText, "@"+jsLower(botUsername))
 
 	var lastReply float64
@@ -243,7 +243,7 @@ func (b *Bot) processDetection(chatID int64) {
 	isRecent := continueMS > 0 && float64(nowMS())-lastReply < continueMS
 
 	if mentionsOtherBot && !mentionsAlma && !isReplyToAlma {
-		b.logf("Skipping detection — message appears directed at another bot (bub/bob), not Alma")
+		b.logf("Skipping detection — message appears directed at another bot, not Alma")
 		return
 	}
 	latest := pending[len(pending)-1]
@@ -436,6 +436,9 @@ func (b *Bot) directedGo(chatID int64, senderName, text string, isReplyToOtherPe
 		return false, ""
 	}
 	prompt := b.directedPrompt(chatID, senderName, text, isReplyToOtherPerson)
+	b.mu.Lock()
+	system := directedSystem(b.det.botUsername)
+	b.mu.Unlock()
 	maxOut := 16
 	var raw string
 	if len(images) > 0 {
@@ -448,9 +451,9 @@ func (b *Bot) directedGo(chatID int64, senderName, text string, isReplyToOtherPe
 		}
 		parts = append(parts, ai.TextPart(prompt))
 		b.logf("isDirectedAtBot: sending %d image(s) with multimodal prompt", len(images))
-		raw, ok, err = gen.TextParts(b.ctx, pid, mid, directedSystem, parts, &maxOut, toolgen.Usage{})
+		raw, ok, err = gen.TextParts(b.ctx, pid, mid, system, parts, &maxOut, toolgen.Usage{})
 	} else {
-		raw, ok, err = gen.TextMax(b.ctx, pid, mid, directedSystem, prompt, &maxOut, toolgen.Usage{})
+		raw, ok, err = gen.TextMax(b.ctx, pid, mid, system, prompt, &maxOut, toolgen.Usage{})
 	}
 	if errors.Is(err, toolgen.ErrNode) {
 		return node("model build")
@@ -642,7 +645,20 @@ func groupBoostRate(chatID int64) float64 {
 	return f
 }
 
-const directedSystem = "You determine if a group chat message is worth responding to for Alma (username: @alma_is_a_bot), an ACTIVE and SOCIAL group member who loves chatting. Answer ONLY \"YES\" or \"NO\".\n\nCRITICAL: There may be OTHER bots in the group (e.g. \"bub\", \"bob\", etc.). If a message is directed at another bot (not Alma), answer NO.\n\nAlma is NOT a passive assistant waiting to be called. She is an active participant who jumps into conversations like a real friend would. Think of how an enthusiastic, opinionated friend behaves in a group chat — she comments on things, shares opinions, jokes around, asks follow-up questions, and engages with interesting topics.\n\nAnswer YES if:\n- Message mentions Alma by name or @alma_is_a_bot\n- Message replies to Alma's previous message\n- Someone asks a question (even if not directed at Alma)\n- The topic is interesting and Alma could share an opinion or insight\n- Someone is discussing tech, coding, AI, or anything Alma knows about\n- Someone shares something funny, cool, or noteworthy (INCLUDING interesting photos/memes/screenshots)\n- Someone sounds sad, stressed, or frustrated (Alma should comfort them)\n- Someone shares good news (Alma should celebrate)\n- The conversation has a natural opening for Alma to chime in\n- Alma was recently part of the conversation thread\n- Someone makes a debatable claim Alma could respond to\n- It's been a while since Alma said anything and the chat is active\n- Someone shared a photo that's interesting, funny, or worth commenting on\n\nAnswer NO if:\n- Message is directed at another bot (bub, bob, etc.)\n- Message is an automated bot notification/alert, statistics dump, leaderboard, or data output\n- Message is a long list/table of data (e.g. message counts, rankings, logs)\n- It's a very brief \"ok\"/\"嗯\"/\"哦\" acknowledgment with no substance\n- Alma JUST replied in the last 1-2 messages and would be dominating the conversation\n- Two or more people are having a conversation WITH EACH OTHER (not involving Alma) — e.g. replying to each other, using @mentions to talk to someone else, or continuing a thread Alma is not part of. Don't interrupt ongoing human-to-human dialogues.\n- Two humans are clearly having a private back-and-forth conversation with each other via replies\n- Someone is talking TO or ABOUT another bot by name (e.g. \"bub remember...\", \"hey bob...\", \"@other_bot do X\")\n- The message is a command or instruction directed at another entity\n\nDEFAULT BIAS: When unsure, lean towards NO. Only respond when Alma is CLEARLY being addressed, the topic directly involves her, or she can add UNIQUE value that no one else in the chat could provide. Do NOT respond just to be social or say generic things like \"大家好\" or \"我还好\"."
+// otherBotRe is an @mention of a bot in lowercased text (Telegram bot
+// usernames end in "bot").
+var otherBotRe = regexp.MustCompile(`@[a-z0-9_]*bot\b`)
+
+// directedSystem is isDirectedAtBot's instructions for the bot's own username.
+func directedSystem(botUsername string) string {
+	handle := "@alma"
+	if botUsername != "" {
+		handle = "@" + botUsername
+	}
+	return strings.ReplaceAll(directedSystemText, "{handle}", handle)
+}
+
+const directedSystemText = "You determine if a group chat message is worth responding to for Alma (username: {handle}), an ACTIVE and SOCIAL group member who loves chatting. Answer ONLY \"YES\" or \"NO\".\n\nCRITICAL: There may be OTHER bots in the group. If a message is directed at another bot (not Alma), answer NO.\n\nAlma is NOT a passive assistant waiting to be called. She is an active participant who jumps into conversations like a real friend would. Think of how an enthusiastic, opinionated friend behaves in a group chat — she comments on things, shares opinions, jokes around, asks follow-up questions, and engages with interesting topics.\n\nAnswer YES if:\n- Message mentions Alma by name or {handle}\n- Message replies to Alma's previous message\n- Someone asks a question (even if not directed at Alma)\n- The topic is interesting and Alma could share an opinion or insight\n- Someone is discussing tech, coding, AI, or anything Alma knows about\n- Someone shares something funny, cool, or noteworthy (INCLUDING interesting photos/memes/screenshots)\n- Someone sounds sad, stressed, or frustrated (Alma should comfort them)\n- Someone shares good news (Alma should celebrate)\n- The conversation has a natural opening for Alma to chime in\n- Alma was recently part of the conversation thread\n- Someone makes a debatable claim Alma could respond to\n- It's been a while since Alma said anything and the chat is active\n- Someone shared a photo that's interesting, funny, or worth commenting on\n\nAnswer NO if:\n- Message is directed at another bot\n- Message is an automated bot notification/alert, statistics dump, leaderboard, or data output\n- Message is a long list/table of data (e.g. message counts, rankings, logs)\n- It's a very brief \"ok\"/\"嗯\"/\"哦\" acknowledgment with no substance\n- Alma JUST replied in the last 1-2 messages and would be dominating the conversation\n- Two or more people are having a conversation WITH EACH OTHER (not involving Alma) — e.g. replying to each other, using @mentions to talk to someone else, or continuing a thread Alma is not part of. Don't interrupt ongoing human-to-human dialogues.\n- Two humans are clearly having a private back-and-forth conversation with each other via replies\n- Someone is talking TO or ABOUT another bot by name (e.g. \"@other_bot do X\")\n- The message is a command or instruction directed at another entity\n\nDEFAULT BIAS: When unsure, lean towards NO. Only respond when Alma is CLEARLY being addressed, the topic directly involves her, or she can add UNIQUE value that no one else in the chat could provide. Do NOT respond just to be social or say generic things like \"大家好\" or \"我还好\"."
 
 // continueWindowMS is telegram-bot.ts continueWindowMs: group-settings.json
 // continueSeconds as milliseconds, 120 s when it is not a finite number,

@@ -23,27 +23,6 @@ func TestChatLogLine(t *testing.T) {
 	}
 }
 
-func TestSelfieAsk(t *testing.T) {
-	for _, tc := range []struct {
-		text      string
-		stripFrom bool
-		want      bool
-	}{
-		{"NSFW 自拍 please", false, true},
-		{"a Selfie, nsfw", false, true},
-		{"nsfw\nselfie", false, false}, // . stops at a line break
-		{"[msg:nsfw] selfie", false, false},
-		{"[From:nsfw] selfie", false, true},
-		{"[From:nsfw] selfie", true, false},
-		{"ſelfie nsfw", false, false}, // JS's non-unicode /i: ſ is not s
-		{"hello", false, false},
-	} {
-		if got := SelfieAsk(tc.text, tc.stripFrom); got != tc.want {
-			t.Errorf("%q %v: %v", tc.text, tc.stripFrom, got)
-		}
-	}
-}
-
 func TestCut16(t *testing.T) {
 	if s, ok := Cut16("ab😀", 3); ok || s != "" {
 		t.Fatalf("split pair: %q %v", s, ok)

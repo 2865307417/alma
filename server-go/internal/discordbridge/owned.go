@@ -25,7 +25,7 @@ import (
 // edits, interactions and group patrol state here (ownedmsg.go).
 //
 // What still needs Node's process (G21c: the model menu's components, the
-// voice/media replies, the fallback image, the owner's selfie) the brain
+// voice/media replies, the fallback image) the brain
 // asks of a headless DiscordBridge Node makes for the id "go-discord"
 // (discord-wire setGoDiscordFallback); its bot is a proxy whose calls come
 // back here as op 'bot'.

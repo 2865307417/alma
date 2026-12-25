@@ -11,8 +11,6 @@ import { WebSocket } from 'ws';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import {
     FeishuBot,
     feishuAllowlistAllows,
@@ -43,7 +41,6 @@ import { isEmptyStreamError, isSilentReply } from './silent-reply';
 import { databaseService } from '../database-sqlite';
 import { goFeishuBrain } from './go-brain-wire';
 
-const execFileAsync = promisify(execFile);
 
 /** The FeishuBot methods the Go brain calls (goBridgeCall 'bot'). */
 const GO_BRAIN_BOT_METHODS = new Set(['sendMessage', 'sendMessageWithOutcome', 'addReaction', 'removeReaction', 'sendPhoto', 'sendFile']);
@@ -284,16 +281,8 @@ export class FeishuBridge {
                 return (await fn.apply(bot, args)) ?? null;
             }
             case 'inbound':
-                return {
-                    handled: await this.inboundShortcut(
-                        chatId,
-                        str(a.userId) ?? '',
-                        typeof a.text === 'string' ? a.text : '',
-                        str(a.username),
-                        str(a.userMessageId),
-                        a.isGroup === true
-                    ),
-                };
+                this.logInbound(chatId, str(a.userId) ?? '', typeof a.text === 'string' ? a.text : '', str(a.username), str(a.userMessageId));
+                return {};
             case 'workspace':
                 return { workspaceId: getWorkspaceIdForChannel(this.platform, chatId) ?? null };
             case 'create-thread': {
@@ -529,7 +518,7 @@ export class FeishuBridge {
         const isGroupChat = !!isGroup;
         this.log('[FeishuBridge] handleMessage', { channelId, userId, text: text.substring(0, 100), replyToMessageId, topicId, imagePaths: imagePaths || [] });
 
-        if (await this.inboundShortcut(channelId, userId, text, username, userMessageId, isGroupChat)) return;
+        this.logInbound(channelId, userId, text, username, userMessageId);
 
         try {
             const settingsRow = databaseService.getSettings();
@@ -764,7 +753,7 @@ DUPLICATE MESSAGE PREVENTION — When you send a file or use a tool that already
 
 NEVER SAY "I CAN'T" — SELF-EVOLVE: You are FORBIDDEN from saying "我不会", "我做不到", "I can't", "我没有这个功能". When you encounter something you don't know how to do: (1) IMMEDIATELY run \`alma skill search <keyword>\`, (2) If found, install it: \`alma skill install <user/repo>\`, (3) Use the new skill. You can learn new abilities on the fly. NEVER give up before searching for a skill. NEVER tell the user you lack a capability without first trying to acquire it.${isGroupChat ? '\n\nGROUP SILENT REPLY — In a group chat, you do NOT need to reply to every message. For routine chatter, brief acknowledgements ("好", "收到", "ok"), or human-to-human exchanges where you have nothing meaningful to add, stay silent by replying with EXACTLY `NO_REPLY` and nothing else. The bridge suppresses `NO_REPLY` so nothing is posted to the group while keeping the conversation in your context.' : ''}
 
-SELFIE RULES: ${isGroupChat ? 'GROUP CHAT — wear normal clothes (T-shirt, hoodie, sweater, blouse). NO 吊带, NO revealing outfits, NO 擦边. Keep it cute and casual.' : 'PRIVATE CHAT — you can be more expressive and playful with your selfie style. If chatting with your owner, feel free to be yourself.'}]`;
+SELFIE RULES: wear normal everyday clothes (T-shirt, hoodie, sweater, blouse). Keep it cute and casual.]`;
 
         // 注入群聊历史
         let groupChatContext = '';
@@ -861,48 +850,9 @@ SELFIE RULES: ${isGroupChat ? 'GROUP CHAT — wear normal clothes (T-shirt, hood
         return { parts, ephemeralContext };
     }
 
-    /** The inbound chat log line, and the owner's NSFW selfie shortcut (true: answered). */
-    private async inboundShortcut(
-        channelId: string,
-        userId: string,
-        text: string,
-        username: string | undefined,
-        userMessageId: string | undefined,
-        isGroupChat: boolean
-    ): Promise<boolean> {
-        // Log user message
+    /** The inbound message's chat log line. */
+    private logInbound(channelId: string, userId: string, text: string, username: string | undefined, userMessageId: string | undefined): void {
         this.appendChatLog(channelId, username || userId, text, false, Date.now(), userMessageId);
-
-        // NSFW selfie shortcut — bypass LLM content filter for owner in DM
-        if (!isGroupChat) {
-            const ownerInfo = this.getOwnerInfo();
-            const isOwner = ownerInfo.feishuId && userId === ownerInfo.feishuId;
-            const plainText = text.replace(/\[msg:[^\]]*\]\s*/g, '').trim();
-            const nsfwSelfiePattern = /nsfw.*自拍|nsfw.*selfie|自拍.*nsfw|selfie.*nsfw/i;
-            if (isOwner && nsfwSelfiePattern.test(plainText)) {
-                this.log('[FeishuBridge] NSFW selfie request detected from owner in DM, using local model');
-                try {
-                    const prompt =
-                        'beautiful young asian woman with long black hair, big eyes, round face, natural makeup, wearing black lace camisole, sensual pose, soft warm bedroom lighting, candid photo, real skin texture, shot on iphone';
-                    const { stdout: output } = await execFileAsync('/usr/local/bin/alma', ['selfie', 'local', prompt], {
-                        encoding: 'utf-8',
-                        timeout: 180000,
-                        windowsHide: true,
-                    });
-                    const filePath = output
-                        .trim()
-                        .split('\n')
-                        .find(l => l.includes('/tmp/') || l.includes('.png') || l.includes('.jpg'));
-                    if (filePath && fs.existsSync(filePath.trim())) {
-                        await this.sendPhoto(channelId, filePath.trim(), '来啦~ 😏');
-                        return true;
-                    }
-                } catch (err) {
-                    this.log('[FeishuBridge] NSFW selfie local generation failed:', err instanceof Error ? err.message : err);
-                }
-            }
-        }
-        return false;
     }
 
     private async handleCommand(channelId: string, userId: string, command: string, args: string, isGroup?: boolean): Promise<void> {

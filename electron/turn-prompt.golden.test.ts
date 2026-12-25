@@ -51,7 +51,7 @@ describe('assembleBasePrompt golden', () => {
         const chat = assembleBasePrompt({ ...facts, headless: false });
         for (const s of [
             'You are Alma —',
-            'YOU ARE A REAL PERSON',
+            'BE HONEST ABOUT WHAT YOU ARE',
             'SETUP NEEDED',
             '<notification_protocol>',
             'DEEP LINKS',

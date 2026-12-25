@@ -1,6 +1,5 @@
 /**
- * Long-running Swift subprocess for AX capture — the Alma equivalent of
- * LittleBird's `ContextKit-cli --daemon`. Managed by this module; owns
+ * Long-running Swift subprocess for AX capture. Managed by this module; owns
  * the child process lifecycle and multiplexes request/response pairs
  * via stdio.
  *

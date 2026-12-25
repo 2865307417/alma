@@ -1,6 +1,5 @@
-// Generative UI guidelines adapted for Alma's widget rendering system.
-// Based on claude.ai's visual creation guidelines, modified for Alma's
-// CSS variable system, pre-styled elements, and iframe hosting model.
+// Generative UI guidelines, adapted for Alma's widget rendering system: its
+// CSS variables, pre-styled elements, and iframe hosting model.
 
 export const CORE = `# Widget renderer — Visual Creation Suite
 

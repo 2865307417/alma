@@ -44,11 +44,9 @@ const (
 
 // knobs the tests shorten.
 var (
-	healthEvery  = healthCheckInterval
-	killGrace    = 3 * time.Second
-	whisperURL   = "https://api.openai.com/v1/audio/transcriptions"
-	selfieBinary = "/usr/local/bin/alma"
-	selfieWait   = 180 * time.Second
+	healthEvery = healthCheckInterval
+	killGrace   = 3 * time.Second
+	whisperURL  = "https://api.openai.com/v1/audio/transcriptions"
 )
 
 // logDir is os.tmpdir()/alma-logs.

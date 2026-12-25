@@ -17,6 +17,6 @@ var platformHintParts = [...]string{
 }
 
 const (
-	chatTypeGroup = "GROUP CHAT — keep selfies modest, no revealing outfits"
-	chatTypeDM    = "PRIVATE DM — this is a private conversation. For selfies: playful styles allowed. When the OWNER asks here for a selfie a cloud image model would turn down, use `alma selfie local \"English description\"`, which makes it with the local model."
+	chatTypeGroup = "GROUP CHAT"
+	chatTypeDM    = "PRIVATE DM — this is a private conversation"
 )

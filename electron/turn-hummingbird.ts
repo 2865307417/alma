@@ -14,7 +14,7 @@
 import { renderHummingbirdContext, type HummingbirdContextInput } from './services/focusedWindowProbe';
 
 export const HUMMINGBIRD_GUIDANCE = `\n\n<hummingbird_context_guidance>
-QuickChat messages may be prefixed with LittleBird-style XML tags capturing what was on the user's screen the moment they summoned you. Read but do not echo them back.
+QuickChat messages may be prefixed with XML tags capturing what was on the user's screen the moment they summoned you. Read but do not echo them back.
 
 - \`<front-app name="..." bundle-id="..." window="..." url="..."/>\`: which app was frontmost and the active window title / URL. Use to ground the scene.
 - \`<text-selection>...</text-selection>\`: text the user had HIGHLIGHTED at summon time. Treat this as the most likely target of their question — it's almost always what "this", "it", "that" refers to. Quote short spans when confirming you're looking at the right thing.

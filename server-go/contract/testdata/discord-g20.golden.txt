@@ -63,7 +63,7 @@ context ctg20-dm1 |         In group chats, react 👌 when you acknowledge a re
 context ctg20-dm1 | 
 context ctg20-dm1 |         IMAGE UNDERSTANDING — When the user sends an image, LOOK AT IT CAREFULLY and respond based on its actual visual content. Describe what you see if relevant. Never ignore attached images.
 context ctg20-dm1 | 
-context ctg20-dm1 |         Chat type: PRIVATE DM — this is a private conversation. For selfies: playful styles allowed. When the OWNER asks here for a selfie a cloud image model would turn down, use `alma selfie local "English description"`, which makes it with the local model.]
+context ctg20-dm1 |         Chat type: PRIVATE DM — this is a private conversation]
 context ctg20-dm1 | 
 context ctg20-dm1 | [SENDER PROFILE — Owner]:
 context ctg20-dm1 | ---
@@ -113,7 +113,7 @@ context ctg20-guild |         In group chats, react 👌 when you acknowledge a 
 context ctg20-guild | 
 context ctg20-guild |         IMAGE UNDERSTANDING — When the user sends an image, LOOK AT IT CAREFULLY and respond based on its actual visual content. Describe what you see if relevant. Never ignore attached images.
 context ctg20-guild | 
-context ctg20-guild |         Chat type: GROUP CHAT — keep selfies modest, no revealing outfits]
+context ctg20-guild |         Chat type: GROUP CHAT]
 context ctg20-guild | 
 context ctg20-guild | RECENT CHAT HISTORY:
 context ctg20-guild | NOTE: Messages marked [Alma (YOU)] are YOUR OWN previous messages. When someone directs commands at [Alma (YOU)], they are talking to YOU, not your owner.
@@ -170,7 +170,7 @@ context ctg20-dm2 |         In group chats, react 👌 when you acknowledge a re
 context ctg20-dm2 | 
 context ctg20-dm2 |         IMAGE UNDERSTANDING — When the user sends an image, LOOK AT IT CAREFULLY and respond based on its actual visual content. Describe what you see if relevant. Never ignore attached images.
 context ctg20-dm2 | 
-context ctg20-dm2 |         Chat type: PRIVATE DM — this is a private conversation. For selfies: playful styles allowed. When the OWNER asks here for a selfie a cloud image model would turn down, use `alma selfie local "English description"`, which makes it with the local model.]
+context ctg20-dm2 |         Chat type: PRIVATE DM — this is a private conversation]
 context ctg20-dm2 | 
 context ctg20-dm2 | RECENT CHAT HISTORY:
 context ctg20-dm2 | NOTE: Messages marked [Alma (YOU)] are YOUR OWN previous messages. When someone directs commands at [Alma (YOU)], they are talking to YOU, not your owner.
@@ -228,7 +228,7 @@ context ctg20-link |         In group chats, react 👌 when you acknowledge a r
 context ctg20-link | 
 context ctg20-link |         IMAGE UNDERSTANDING — When the user sends an image, LOOK AT IT CAREFULLY and respond based on its actual visual content. Describe what you see if relevant. Never ignore attached images.
 context ctg20-link | 
-context ctg20-link |         Chat type: PRIVATE DM — this is a private conversation. For selfies: playful styles allowed. When the OWNER asks here for a selfie a cloud image model would turn down, use `alma selfie local "English description"`, which makes it with the local model.]
+context ctg20-link |         Chat type: PRIVATE DM — this is a private conversation]
 context ctg20-link | 
 context ctg20-link | RECENT CHAT HISTORY:
 context ctg20-link | NOTE: Messages marked [Alma (YOU)] are YOUR OWN previous messages. When someone directs commands at [Alma (YOU)], they are talking to YOU, not your owner.

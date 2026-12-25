@@ -7,7 +7,7 @@
 //
 // Node keeps the DiscordBot (gateway client, filters, the should-respond
 // classifier, component interactions) and the pieces that need its process:
-// the owner's selfie shortcut, the turn's parts and ephemeral context (the
+// the turn's parts and ephemeral context (the
 // group history is the bot's), the model menu, voice and media replies, and
 // the send dedup the /api/discord routes share (G20 moved the chat log, the
 // workspace and thread writes, the commitment classifier and the empty
@@ -76,9 +76,6 @@ type Config struct {
 	// Speech is textToSpeech(text): the on-device voice as WAV, nil for
 	// none (Node's B89 'generate' op) — a reply's auto voice (media.go).
 	Speech func(ctx context.Context, text string) ([]byte, error)
-	// SelfieBin replaces /usr/local/bin/alma for the owner's selfie DM
-	// (tests).
-	SelfieBin string
 	// RT calls Node's /__alma_go/discord-rt (nodebridge.DiscordBridge).
 	RT    func(ctx context.Context, body *jsonx.Object) (*jsonx.Object, error)
 	WSURL func() string

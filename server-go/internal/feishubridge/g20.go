@@ -14,10 +14,8 @@ import (
 //
 //	threads  workspace (getWorkspaceIdForChannel(platform)), create-thread,
 //	         update-thread
-//	log      chat-log (appendChatLog), inbound (its log line; the owner's
-//	         selfie shortcut stays Node's: a DM whose text matches its
-//	         pattern still goes there), tool-result-files when the tool
-//	         results name no file to send
+//	log      chat-log (appendChatLog), inbound (its log line),
+//	         tool-result-files when the tool results name no file to send
 //
 // Each group has a kill switch (Go's env), and each follows nodeChannel().
 const (
@@ -82,30 +80,18 @@ func (b *Bot) chatLog(chatID, from, text string, isBot bool) error {
 	return err
 }
 
-// inbound is the 'inbound' call: handled is true when the owner's selfie
-// shortcut answered.
-func (b *Bot) inbound(m inboundMessage) (handled bool, err error) {
-	if b.owned {
+// inbound writes an inbound message's chat log line (the 'inbound' call).
+func (b *Bot) inbound(m inboundMessage) error {
+	if b.owned || inGo(EnvNodeLog) {
 		from := m.username
 		if from == "" {
 			from = m.userID
 		}
 		chanops.ChatLog("feishu", m.chatID, from, m.text, false, "[Alma]", time.Now(), m.userMessageID)
-		return b.ownedSelfie(m), nil
+		return nil
 	}
-	if inGo(EnvNodeLog) && (m.isGroup || !chanops.SelfieAsk(m.text, false)) {
-		from := m.username
-		if from == "" {
-			from = m.userID
-		}
-		chanops.ChatLog("feishu", m.chatID, from, m.text, false, "[Alma]", time.Now(), m.userMessageID)
-		return false, nil
-	}
-	v, err := b.call("inbound", obj("chatId", m.chatID, "userId", m.userID, "text", m.text, "username", optStr(m.username), "userMessageId", optStr(m.userMessageID), "isGroup", m.isGroup))
-	if err != nil {
-		return false, err
-	}
-	return get(v, "handled") == true, nil
+	_, err := b.call("inbound", obj("chatId", m.chatID, "userId", m.userID, "text", m.text, "username", optStr(m.username), "userMessageId", optStr(m.userMessageID), "isGroup", m.isGroup))
+	return err
 }
 
 // toolResultFiles is the 'tool-result-files' call, made only when the

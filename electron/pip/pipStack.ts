@@ -1,9 +1,8 @@
 /**
  * PIP Stack — the floating "watch the agent work" window.
  *
- * Modeled on the reverse-engineered ChatGPT/Codex desktop PIP (native
- * `PIPStackWindow`/`PIPStackController`/`PIPStackItem` in sky.node, driven from
- * the Electron main process). The concepts we mirror, and how:
+ * Inspired by the picture-in-picture window of the ChatGPT/Codex desktop app.
+ * What we share with it, and how:
  *
  *  - **A STACK of presentations, not one window.** Codex keys a presentation per
  *    browser tab (`browser:[threadID,browserId,tabId]`) and per Computer-Use

@@ -257,7 +257,7 @@ func (a *App) qwNtClearAll() {
 func (a *App) qwNtTest() string {
 	return a.qwNtNotify(qwNtNotification{
 		Title:   "Hello from Alma",
-		Message: "This is a Littlebird-style floating notification. Hover to pause auto-dismiss; swipe right or click ✕ to clear.",
+		Message: "This is a test notification. Hover to pause auto-dismiss; swipe right or click ✕ to clear.",
 		CTA:     "Click for more",
 		Actions: []qwNtAction{{ID: "ok", Label: "OK"}, {ID: "dismiss", Label: "Dismiss", Destructive: true}},
 	})

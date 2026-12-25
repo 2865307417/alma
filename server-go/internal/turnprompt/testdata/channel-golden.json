@@ -15,8 +15,8 @@
     "source": "telegram-group",
     "fixture": {},
     "system": {
-      "length": 11885,
-      "sha256": "7ff1f8d90be874d98524a038e000675331f48571d3e2373fdc86d3e731734832"
+      "length": 11776,
+      "sha256": "64b020f876c77a67769d58b2a955182643f7ebbabc550c02f7ee8a98d950fb4f"
     },
     "dynamic": {
       "length": 428,

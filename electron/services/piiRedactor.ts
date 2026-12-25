@@ -3,7 +3,6 @@
  *
  * Lightweight regex-based redaction layer that strips secrets, tokens,
  * credit-card numbers and other PII from OCR text before it hits SQLite.
- * Inspired by LittleBird's PII Redaction Engine (see reverse-engineering report §6).
  *
  * Each match is replaced with `[REDACTED:<kind>]` so downstream consumers
  * (embedder, analyzer, journal) never see raw secrets.

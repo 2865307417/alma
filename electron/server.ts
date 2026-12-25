@@ -1308,7 +1308,7 @@ export { ALMA_NOTIFICATION_OPEN, ALMA_NOTIFICATION_CLOSE, stripAlmaNotification,
 
 /**
  * Floating-overlay notification fired when an assistant turn finishes and
- * Alma is in the background. The Littlebird-style panel is owned by
+ * Alma is in the background. The floating panel is owned by
  * `notifications-manager.ts`; this helper is just the policy: skip when the
  * original conversation is focused, build a friendly preview, and on click jump back
  * to the conversation.
@@ -10461,7 +10461,7 @@ Write it in the same language as the user's message (or the agent's reply if the
             }
         });
 
-        // Rich daily work journal ("LittleBird-style"). Clusters sessions into
+        // Rich daily work journal. Clusters sessions into
         // themes, cites PRs/people/versions/identifiers extracted by the
         // analyzer, and renders a prose report via the tool model.
         //
@@ -28386,7 +28386,7 @@ ${memoryList}`;
 
         // QuickChat Hummingbird-style live context injection.
         //
-        // LittleBird model: the renderer captures frontmost-app context
+        // The renderer captures frontmost-app context
         // the moment the window is summoned (BEFORE we steal focus) and
         // ships that cache to us here. Zero work on the send path —
         // just format & inject. If the renderer didn't pre-warm for any
@@ -35520,9 +35520,7 @@ ${memoryList}`;
 
     /**
      * Image generation / editing through a plugin provider's SDK config,
-     * matching the official Grok CLI's Imagine tools exactly
-     * (reverse-engineered from grok 0.2.82,
-     * crates/codegen/xai-grok-tools/.../image_gen|image_edit):
+     * the same two calls the Grok CLI's Imagine tools make (as of grok 0.2.82):
      * - image_gen (no reference) → POST /images/generations
      * - image_edit (≥1 reference) → POST /images/edits with `images: [{ url }]`
      * Body is `{ model, prompt, response_format, [image(s)], [aspect_ratio] }`.

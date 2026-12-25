@@ -133,7 +133,7 @@ export interface GenerateChatResponseOptions {
     fromQuickChat?: boolean;
     // Pre-warmed context captured by the renderer BEFORE QuickChat
     // stole focus. When present, we use this directly and skip the
-    // server-side probe. Mirrors LittleBird's pattern — the window
+    // server-side probe: the window
     // knows what was frontmost before it appeared; we trust it.
     hummingbirdContext?: {
         frontApp: FrontAppContext | null;

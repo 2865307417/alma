@@ -12,8 +12,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { createRequire } from 'node:module';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import { DiscordBot, type DiscordSettings } from './discord-bot';
 import { channelMappingService, getWorkspaceIdForChannel } from './channel-mapping';
 import { isAttachedThread, runContinueCommand, sourceIsPlatform } from './channel-continue';
@@ -36,7 +34,6 @@ import { shouldSendVoiceReply, shouldSendVoiceSmart, textToSpeech } from './tts-
 import { goDiscordBrainEnabled, postGoDiscordBrain, registerGoDiscordBrain, unregisterGoDiscordBrain } from './discord-wire';
 import { channelState, restIdentity } from '../go-b91-bridge';
 
-const execFileAsync = promisify(execFile);
 const require_ = createRequire(import.meta.url);
 function getDiscordJs(): typeof import('discord.js') {
     return require_('discord.js');
@@ -306,9 +303,8 @@ export class DiscordBridge {
                 if (a.claimed === true) return this.sendMessagePartsClaimed(channelId, typeof a.text === 'string' ? a.text : '', str(a.replyTo));
                 return this.sendMessagePartsDedup(channelId, typeof a.text === 'string' ? a.text : '', str(a.replyTo));
             case 'inbound':
-                return {
-                    handled: await this.inboundShortcut(channelId, str(a.userId) ?? '', typeof a.text === 'string' ? a.text : '', str(a.username), str(a.userMessageId), a.isGuild === true),
-                };
+                this.logInbound(channelId, str(a.userId) ?? '', typeof a.text === 'string' ? a.text : '', str(a.username), str(a.userMessageId));
+                return {};
             case 'workspace':
                 return { workspaceId: getWorkspaceIdForChannel('discord', channelId) ?? null };
             case 'create-thread': {
@@ -755,57 +751,9 @@ export class DiscordBridge {
         }
     }
 
-    /** The inbound message's chat log line and the owner's NSFW selfie shortcut: true when the shortcut answered. */
-    private async inboundShortcut(channelId: string, userId: string, text: string, username: string | undefined, userMessageId: string | undefined, isGroupChat: boolean): Promise<boolean> {
-        // Log user message
+    /** The inbound message's chat log line. */
+    private logInbound(channelId: string, userId: string, text: string, username: string | undefined, userMessageId: string | undefined): void {
         this.appendChatLog(channelId, username || userId, text, false, Date.now(), userMessageId);
-
-        // NSFW selfie shortcut — bypass LLM content filter for owner in DM
-        if (!isGroupChat) {
-            const ownerInfo = this.getOwnerInfo();
-            const isOwner = ownerInfo.discordId && userId === ownerInfo.discordId;
-            const plainText = text
-                .replace(/\[msg:[^\]]*\]\s*/g, '')
-                .replace(/\[From:[^\]]*\]\s*/g, '')
-                .trim();
-            const nsfwSelfiePattern = /nsfw.*自拍|nsfw.*selfie|自拍.*nsfw|selfie.*nsfw/i;
-            if (isOwner && nsfwSelfiePattern.test(plainText)) {
-                debugLog('[DiscordBridge] NSFW selfie request detected from owner in DM, using local model');
-                try {
-                    // Parse user intent for prompt construction
-                    const nsfwPrompts: Record<string, string> = {
-                        全裸: 'nude woman lying on bed, soft warm lighting, candid intimate photo, real skin texture, natural pose',
-                        裸: 'nude woman in bedroom, soft lighting, intimate selfie, natural body, real skin texture',
-                        内衣: 'woman in black lace lingerie on bed, seductive pose, soft warm bedroom lighting, candid photo',
-                        性感: 'sexy woman in revealing outfit, sensual pose, soft warm lighting, bedroom selfie, real skin texture',
-                    };
-                    let prompt = 'woman in black lace lingerie, sensual pose, soft warm bedroom lighting, candid photo, real skin texture, shot on iphone';
-                    for (const [keyword, p] of Object.entries(nsfwPrompts)) {
-                        if (plainText.includes(keyword)) {
-                            prompt = p;
-                            break;
-                        }
-                    }
-                    const { stdout: output } = await execFileAsync('/usr/local/bin/alma', ['selfie', 'local', prompt], {
-                        encoding: 'utf-8',
-                        timeout: 180000,
-                        windowsHide: true,
-                    });
-                    const filePath = output
-                        .trim()
-                        .split('\n')
-                        .find(l => l.includes('/tmp/') || l.includes('.png') || l.includes('.jpg'));
-                    if (filePath && fs.existsSync(filePath.trim())) {
-                        await this.bot?.sendPhoto(channelId, filePath.trim(), '来啦~ 😏');
-                        return true;
-                    }
-                } catch (err) {
-                    debugLog('[DiscordBridge] NSFW selfie local generation failed:', err instanceof Error ? err.message : err);
-                }
-                // Fall through to normal LLM if local generation failed
-            }
-        }
-        return false;
     }
 
     private async handleMessage(
@@ -823,7 +771,7 @@ export class DiscordBridge {
         const isGroupChat = !!isGuild;
         debugLog('[DiscordBridge] handleMessage', { channelId, userId, text: text.substring(0, 100) });
 
-        if (await this.inboundShortcut(channelId, userId, text, username, userMessageId, isGroupChat)) return;
+        this.logInbound(channelId, userId, text, username, userMessageId);
 
         try {
             const settingsRow = databaseService.getSettings();
@@ -1781,7 +1729,7 @@ export class DiscordBridge {
 
         IMAGE UNDERSTANDING — When the user sends an image, LOOK AT IT CAREFULLY and respond based on its actual visual content. Describe what you see if relevant. Never ignore attached images.
 
-        Chat type: ${isGroupChat ? 'GROUP CHAT — keep selfies modest, no revealing outfits' : 'PRIVATE DM — this is a private conversation. For selfies: playful styles allowed. When the OWNER asks here for a selfie a cloud image model would turn down, use `alma selfie local "English description"`, which makes it with the local model.'}]`;
+        Chat type: ${isGroupChat ? 'GROUP CHAT' : 'PRIVATE DM — this is a private conversation'}]`;
 
         // Inject recent group history
         let groupChatContext = '';

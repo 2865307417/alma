@@ -122,10 +122,10 @@ func TestG39bGroupBranch(t *testing.T) {
 		t.Fatal("an addressed message was queued for detection")
 	}
 	// By name, as a reply to the bot, from a bot (tagged).
-	handle(`{"update_id":8,"message":{"message_id":8,"date":1,"chat":{"id":-100,"type":"supergroup","title":"Club"},"from":{"id":12,"is_bot":true,"first_name":"Bub"},"text":"Alma, ping"}}`)
+	handle(`{"update_id":8,"message":{"message_id":8,"date":1,"chat":{"id":-100,"type":"supergroup","title":"Club"},"from":{"id":12,"is_bot":true,"first_name":"Robo"},"text":"Alma, ping"}}`)
 	handle(`{"update_id":9,"message":{"message_id":9,"date":1,"chat":{"id":-100,"type":"supergroup","title":"Club"},"from":{"id":8,"first_name":"Amy"},"text":"ok","reply_to_message":{"message_id":5,"from":{"id":99,"is_bot":true},"text":"hi"}}}`)
 	waitFor(t, "the turns", func() bool { return len(turnsNow()) == 3 })
-	if got := turnsNow()[1].text; got != "[From: Bub [id:12] [msg:8] [BOT]] Alma, ping" {
+	if got := turnsNow()[1].text; got != "[From: Robo [id:12] [msg:8] [BOT]] Alma, ping" {
 		t.Fatalf("bot turn %q", got)
 	}
 	if got := turnsNow()[2].text; got != `[From: Amy [id:8] [msg:9]] [Replying to Alma's message: "hi"] ok` {

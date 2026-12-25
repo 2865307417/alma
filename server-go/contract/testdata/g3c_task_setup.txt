@@ -4,7 +4,7 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=16765 sha=e895d5a9ec0c
+  system len=17772 sha=2b0a075caeb5
   | You are a general-purpose agent for researching complex questions, searching for code, and executing multi-step tasks.
   | Your goal is to complete the task autonomously and return a clear, concise result.
   | Focus on gathering the information needed and providing a helpful response.
@@ -58,14 +58,14 @@
   | - "alchemy": 炼丹炉 — fuse the objects the user @-referenced (files, snippets, threads, messages, tools, prompts, hosts…) into a reusable, runnable, traceable object - a managed Agent, a personal Skill, a scheduled task (cron), or a Plan Weave workflow template. Use when the user asks to 合成/提炼/炼丹/提取成可重复任务/turn this into a skill or agent or workflow, or when an extraction prompt lists materials to fuse.
   | - "alma-guide": How Alma itself looks and works — the desktop app (sidebar, composer, workspace panel, every Settings section, keyboard shortcuts) and the iPhone/Android apps (chat list, herdr, remote screen, settings). MUST USE when the user asks where something is in Alma, how to do something in Alma's interface, what a button/menu/setting does, or how the phone app connects. Read this before answering from alma.now/docs (which can lag behind the app) or searching the app bundle.
   | - "artifact-sidebar": Drive Alma's Artifact Sidebar (the right-hand panel showing the current thread's workspace) as an agent. Use when you need to run/read the sidebar Terminal, bring up the live Preview of a web app you're building, open what you built in the sidebar browser so the user can review it, or inspect/operate that Preview browser. The sidebar mirrors the thread's working directory, so the user watches everything you do live. Commands route to the current thread automatically via $ALMA_THREAD_ID.
-  | - "browser": Browser automation for AI agents. Use when the user needs to interact with websites or test/verify a web app — navigating, filling forms, clicking buttons, extracting data, taking screenshots, responsive/mobile testing, or automating any browser task. The In-App Browser (iab) — Alma's sidebar browser the user watches — is the default for every page, public or local; PinchTab and Chrome Relay (the user's real Chrome) are fallbacks for when the sidebar browser cannot do the job.
+  | - "bots": Collaborate across multiple persistent personal bots — consult a specialist bot (`alma bot consult`), delegate async work to another bot (`alma bot ask`), run multi-bot Rooms with shared Goals and task DAGs (`alma room …`), or propose new bots for the user. Use whenever working with peer bots, inside a Bot Room, or when a task benefits from another persistent bot's specialty and memory.
+  | - "browser": Browser automation for AI agents. Use when the user needs to interact with websites or test/verify a web app — navigating, filling forms, clicking buttons, extracting data, taking screenshots, responsive/mobile testing, or automating any browser task. The In-App Browser (iab) — Alma's sidebar browser the user watches — is the default for every page, public or local; the user's own Chrome (`alma browser`, signed in as they are, in tabs of your own that never disturb theirs) and PinchTab are for what the sidebar browser cannot do.
   | - "computer-use": macOS desktop automation — click, right-click, type, key combos, scroll, drag, and screenshot other apps (Notes, Music, Notion, Slack, 网易云音乐…). Works on apps with rich AX trees AND apps that expose no AX (Qt, custom-drawn, AX-disabled) by falling back to pixel-coordinate CGEvent dispatch. Use when the user asks Alma to interact with a native Mac app. Not for web pages (use the `browser` skill for those).
-  | - "daily-report": Generate a rich, LittleBird-style work journal for a specific day, grouped by project/theme with PR links, @mentions, versions, and decisions — NOT a minute-by-minute timeline. Use this whenever the user asks about their day, yesterday, last Friday, this week, or similar. Triggers: '我今天都干啥了', '昨天我做了什么', 'what did I do today', 'recap my day', 'summarize yesterday', '打工日记', '日报', 'work journal', 'daily recap'.
+  | - "daily-report": Generate a rich work journal for a specific day, grouped by project/theme with PR links, @mentions, versions, and decisions — NOT a minute-by-minute timeline. Use this whenever the user asks about their day, yesterday, last Friday, this week, or similar. Triggers: '我今天都干啥了', '昨天我做了什么', 'what did I do today', 'recap my day', 'summarize yesterday', '打工日记', '日报', 'work journal', 'daily recap'.
   | - "discord": Interact with Discord: send messages, photos, files to any channel. Manage Discord bot integration with Alma.
   | - "file-manager": Find, organize, and manage files on the user's computer. Search by name, type, size, or date. Move, rename, compress, and clean up files.
   | - "google-drive": Browse, search and read the user's Google Drive — My Drive, Shared with me and shared drives — through the Google account signed in to Alma's browser; no OAuth setup, no rclone. Lists folders, searches file names and the text inside documents/PDFs, downloads files or exports Docs/Sheets/Slides (md, pdf, docx, xlsx, csv, pptx) to a local path, and tracks what changed since last time for incremental sync. Use whenever the user mentions Google Drive, 云端硬盘, a drive.google.com / docs.google.com link, or files they keep in Drive.
   | - "image-gen": Generate and edit images using AI. Use when users ask to: create/draw/generate images, edit/modify photos, change backgrounds, add elements to images, create avatars, make logos, etc. Covers requests like 'draw a cat', 'change the background to blue', 'generate a logo'. NOT for selfies — use the selfie skill for 'send a selfie', 'send me a selfie', 'take a selfie'. NOT for SVG or other code-drawn graphics (vector icons, diagrams, charts, ASCII art) — write the SVG or code directly instead.
-  | - "lead": Lead: direct several threads — Alma chats, and coding agents (Claude Code, Codex, pi, agy) in herdr on this computer or another of the user's computers — instead of doing the work yourself. Use when the user asks you to lead, coordinate or orchestrate work, to split a goal across agents or computers, to run pieces in parallel, or to hand this conversation off to another agent (/lead, /handoff). Also read it when your turn carries <lead-mode> or <lead-report>.
   | - "memory-management": Search and manage Alma's memory and conversation history. Use when the user asks about past conversations, personal facts, preferences, or anything that requires recalling information ("do you know my...", "we talked about before...", "do you remember...", "help me find what we said about..."). Also used to store new memories and search through archived chat threads.
   | - "music-gen": Generate original songs with lyrics and vocals. Use when users ask to sing, create a song, make music, compose, or generate audio. Supports style prompts, custom lyrics, duration control, and instrumental mode.
   | - "music-listener": Listen to and appreciate music files. Analyze audio for genre, mood, tempo, and lyrics. Use when users share audio/music files, ask about songs, or want music analysis.
@@ -73,11 +73,13 @@
   | - "personal-agent": The user's main conversation and the work it runs in the background — dispatch a big job to its own work thread (`alma personal dispatch`), add to, change or stop a job already handed off (`alma personal send`, `alma personal stop`), check background runs (routines, dispatched work, routed messages), answer requests that wait for the user's OK, and route an outside message through the main conversation. Use in the main conversation for anything longer than a few steps, when the user asks what ran or what it cost, or when they approve or decline a held action in words.
   | - "plan-mode": Switch into structured planning mode before outlining multi-step solutions, and exit when done.
   | - "plan-weave": File-backed task-graph planner for long-running, multi-step work. Turn a big goal into a persistent plan of tasks and blocks with dependencies and review gates, then execute it block by block via the alma plan CLI — progress survives restarts and is visible in the chat UI.
+  | - "plugin-creator": Guide users step-by-step to design, scaffold, install, reload, test, and debug custom Alma plugins (AI tools, commands, status bar items, lifecycle hooks, themes, or custom model providers) from natural language. Use when the user wants to create, build, modify, or debug an Alma plugin.
   | - "poppy": Act at a company that supports the Personal Agent Protocol (Poppy) — find out whether it does (`alma poppy discover`), what it offers agents (APIs, MCP servers, UCP checkout, tasks), and call its endpoints and pages with Alma's signed Poppy Session header (`alma poppy request`). Use before shopping, booking, or doing anything for the user on a company's website or API.
   | - "presentations": Create, revise, and validate editable PowerPoint presentations. Use for PPT, PPTX, slide decks, presentations, pitches, reports, lessons, and any request involving an attached PowerPoint file.
   | - "programmatic-tools": Orchestrate many tool calls efficiently by writing code instead of calling tools one-by-one. Use when a task needs looping over items, filtering/aggregating large tool results, chaining dependent calls, or stopping early — e.g. "check all N files", "find which of these are X", "summarize results across many lookups".
   | - "reactions": React to a message with an emoji. Works in Alma's own chat, Telegram, Discord, and Feishu.
   | - "references": Understand and use Alma references (双链). Any object — a file, project, SSH host, agent, skill, prompt/rule, thread, message, snippet, mission, plan, MCP server, model, memory — has an alma:// URI and can be @-mentioned in a message as @[label](alma://kind/id). Use when a message contains such tokens, when you need to find or point at an Alma object, or when you want to see what mentions an object.
+  | - "relay-setup": Guide users step-by-step to deploy, secure, verify, and connect their own self-hosted Alma Relay server (Cloudflare Workers, Docker Compose with automatic HTTPS on a VPS, or Docker/Node behind an existing reverse proxy) and wire this desktop Alma to it automatically. Use when the user wants to install, host, migrate, upgrade, or troubleshoot a self-hosted Alma Relay server.
   | - "scheduler": Create, manage, and delete scheduled tasks (cron jobs) and configure heartbeat. Use when users ask for reminders, recurring tasks, daily summaries, periodic checks, or anything time-based. Also manages HEARTBEAT.md for periodic awareness checks, and webhooks that start work the moment an outside event arrives (GitHub, Stripe, Slack, mail).
   | - "screenshot": Take screenshots of the screen using macOS screencapture. Use when users ask to see the screen, debug UI, or capture what's displayed. Resize before returning to avoid blowing up model context.
   | - "self-management": Read and update Alma's own settings via the `alma` CLI. MUST USE when users ask to change voice, TTS, models, or any configuration. Run `alma voices` to list voices, `alma config list` to see all settings. ALWAYS use this skill instead of guessing.
@@ -90,7 +92,8 @@
   | - "tasks": Global multi-step task tracking. Create, update, and monitor long-running tasks across threads. Tasks persist across restarts and are visible in all conversations.
   | - "team": Read and draft for the user's team channels (团队主机) — shared threads hosted on a teammate's Alma or on this one. Use when the user mentions their team, a channel, "#general", what a teammate said, or wants something posted to the team. Posting is always the user's decision; you can only draft.
   | - "telegram": Interact with Telegram Bot API: send messages/photos/files/videos/audio/stickers/polls to any chat/group/channel, manage groups (pin/unpin/ban/kick/promote/restrict/set title/description/photo), forward/copy/delete/edit messages, react to messages, create invite links, manage forum topics, inline keyboards, and more. Use for ANY Telegram operation.
-  | - "thread-management": Manage chat threads — create, list, rename, switch, delete, and search conversations; fan work out to other threads and wait for them (send / spawn / wait). Use when users want to organize their chats, or to run sub-plans in parallel threads and then verify and merge their results.
+  | - "theme-creator": Guide users step-by-step to design, create, live-apply, and refine custom Alma color themes (UI base30 colors, syntax and terminal base16 colors, optional inline code colors and desktop styles) from natural language. Use when the user wants to create, customize, adjust, or switch a custom Alma theme.
+  | - "thread-management": Manage chat threads — create, list, rename, switch, archive, delete (in bulk too), and search conversations; fan work out to other threads and wait for them (send / spawn / wait). Use when users want to organize their chats, or to run sub-plans in parallel threads and then verify and merge their results.
   | - "todo": Manage a structured task list using a Markdown file in the workspace. Track progress on complex multi-step tasks. File-based — just Read and Write the todo file.
   | - "travel": Virtual travel system. Explore real destinations, experience local culture, write travel diaries, and grow your personality through travel experiences. Manages departure, daily exploration, events, return, and personality evolution.
   | - "twitter-cli": Use for Twitter / X tasks that need a logged-in account: search tweets by keyword or advanced filters (from/to user, language, date range, min likes, media), read a tweet with its replies, browse a user's posts/profile/followers, the home timeline, bookmarks, lists and Articles, and like/retweet/bookmark/follow/post/reply/quote/delete. For simply reading one shared x.com / twitter.com link, the twitter-media skill (no login) is enough.
@@ -103,7 +106,7 @@
   | </available_skills>
   | 
   | When you need extended capabilities (web search, web fetch, etc.), use the Skill tool to invoke the appropriate skill from <available_skills>. Follow skill instructions exactly.
-  tool Bash sha=b3bba7dd6426
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9
@@ -122,8 +125,8 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=16765 sha=e895d5a9ec0c
-  tool Bash sha=b3bba7dd6426
+  system len=17772 sha=2b0a075caeb5
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9
@@ -141,8 +144,8 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=16750 sha=2d2de931890f
-  tool Bash sha=b3bba7dd6426
+  system len=17757 sha=25d3d24d1935
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9
@@ -160,8 +163,8 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=20161 sha=5a808b021990
-  tool Bash sha=b3bba7dd6426
+  system len=21168 sha=4d8e70edbbe2
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9
@@ -179,8 +182,8 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=20161 sha=5a808b021990
-  tool Bash sha=b3bba7dd6426
+  system len=21168 sha=4d8e70edbbe2
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9
@@ -199,8 +202,8 @@
   stream_options={"include_usage":true}
   tool_choice="auto"
   messages roles=system,user
-  system len=16765 sha=e895d5a9ec0c
-  tool Bash sha=b3bba7dd6426
+  system len=17772 sha=2b0a075caeb5
+  tool Bash sha=9abaa4ff5903
   tool Glob sha=ce7c7ccc1a25
   tool Grep sha=dbdd3582c687
   tool Read sha=b33ae05571a9

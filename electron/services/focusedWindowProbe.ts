@@ -1,7 +1,7 @@
 /**
- * Focused Window Probe — LittleBird Hummingbird-style live context capture.
+ * Focused Window Probe: live context capture for QuickChat (Hummingbird).
  *
- * Two-phase capture, mirroring LittleBird's split:
+ * Two-phase capture:
  *
  *   1. `getFrontAppContext()` — fast metadata pull (<100ms). Returns
  *      frontmost pid / appName / bundleId / windowTitle / focused element
@@ -11,8 +11,8 @@
  *      the focused window, extracts visible text. Intended to be fired
  *      asynchronously after phase 1 and pushed back via IPC when done.
  *
- * Why split: LittleBird fires phase 1 synchronously the moment Hummingbird
- * is summoned (before it steals focus!), and phase 2 async. At send time
+ * Why split: phase 1 runs synchronously the moment QuickChat is summoned
+ * (before it steals focus!), and phase 2 async. At send time
  * the renderer just reads cached state — zero delay on the send path.
  *
  * The old `probeFocusedWindow()` one-shot API is still exported for
@@ -851,7 +851,7 @@ export async function probeFocusedWindow(opts: ProbeOptions = {}): Promise<Probe
 
 // ── XML-tag formatter (Phase 2 precursor) ──────────────────────
 //
-// Renders captured context as LittleBird-style XML tags. The legacy
+// Renders captured context as XML tags. The legacy
 // markdown renderer stays around too (renderProbeAsMarkdown) for any
 // callers we haven't migrated yet.
 
@@ -861,7 +861,7 @@ export interface HummingbirdContextInput {
 }
 
 /**
- * Render captured context into LittleBird-style XML tags. Returns null
+ * Render captured context into XML tags. Returns null
  * when nothing useful was captured. Shape:
  *
  *   <front-app name="Finder" bundle-id="com.apple.finder" window="Downloads" url="https://..."/>

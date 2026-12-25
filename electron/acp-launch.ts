@@ -11,13 +11,12 @@
  * Why this exists (the bug it fixes): Alma previously resolved an ACP command
  * (e.g. `claude-code-acp`) purely via `which -a`. When the binary was not
  * globally installed, resolution failed and the whole provider was unusable
- * (`[ACP] Could not resolve 'claude-code-acp' via which`). Mirroring Lody, we
+ * (`[ACP] Could not resolve 'claude-code-acp' via which`). We
  * now fall back to `npx -y <package>` so the agent is fetched on demand, and we
  * augment PATH / login-shell dirs so `npx`, `node` and the agent bin resolve
  * even under the stripped environment a GUI Electron app inherits.
  *
- * Design mirrors Lody's `resolveBuiltinACPSetting` / `resolveACPProcessLaunch`
- * (see postmortem/reverse-engineering notes), adapted to Alma:
+ * How it resolves:
  *   - Alma's "installed" agents are GLOBAL npm installs whose bin lands on PATH,
  *     so the on-PATH check (`which`/`where`) is the local-install detection.
  *   - The npx fallback uses an isolated cache dir (`~/.alma/npm-cache`) so a

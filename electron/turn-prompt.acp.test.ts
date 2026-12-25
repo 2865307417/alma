@@ -125,7 +125,7 @@ describe('the system prompt of an ACP turn', () => {
         const head = assembleBasePrompt(withSoul).systemPrompt;
         for (const s of [
             'You are Alma —',
-            'YOU ARE A REAL PERSON',
+            'BE HONEST ABOUT WHAT YOU ARE',
             'SOUL: me',
             'SKILLS FIRST',
             'AGENT DELEGATION',

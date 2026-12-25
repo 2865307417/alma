@@ -457,7 +457,7 @@ func TestCtTelegramUpdatesLedger(t *testing.T) {
 
 // Slice 3, the group detection queue: a member's message that does not
 // name the bot waits 1.5 s, then is filtered and classified by the tool
-// model (isDirectedAtBot). One aimed at another bot (bob) is dropped with
+// model (isDirectedAtBot). One that @mentions another bot is dropped with
 // no model call, a NO is kept as skipped, and two messages inside the
 // debounce go to the classifier as one batch whose YES makes the latest a
 // turn. The classifier's request is compared too.
@@ -580,7 +580,7 @@ func TestCtTelegramUpdatesDetect(t *testing.T) {
 		return n
 	}
 
-	sends("bob", 0, say("hey bob ct-detect-bob are you awake"))
+	sends("bob", 0, say("hey @ct_other_bot ct-detect-bob are you awake"))
 	h.record(fmt.Sprintf("classifier calls %d", classified()))
 	sends("no", 0, say("ct-detect-no nice weather today"))
 	h.record(fmt.Sprintf("classifier calls %d", classified()))

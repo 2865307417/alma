@@ -195,7 +195,7 @@ func TestTurnInputLocal(t *testing.T) {
 	for _, s := range []string{
 		"[System: The user is chatting via Feishu (飞书) (chatId: oc_g). You live on the user's " + osName() + " computer.",
 		"Your owner's Feishu ID is ou_owner (name: \"Yet One\").",
-		"SELFIE RULES: GROUP CHAT",
+		"SELFIE RULES: wear normal everyday clothes",
 		"]\n\nRECENT CHAT HISTORY:\n[",
 		"] [ou_zed]: first\n[",
 		"] [Alma]: answer\n---END HISTORY---\n\n[SENDER PROFILE — Zed]:\nfeishu_id: ou_zed\nlikes tea\n[/SENDER PROFILE]\n\nPEOPLE PROFILES — You know 2 people.",
