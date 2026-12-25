@@ -31,6 +31,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/router"
+	"github.com/yetone/alma/server-go/internal/store"
 )
 
 // Group is the route group's kill-switch name.
@@ -358,16 +359,47 @@ func (s *Service) list(threads []*threadRow) int {
 	return n
 }
 
-// The text parts, as archiveThreadInternal pulls them out in SQLite.
-const messageQuery = `SELECT created_at,
-	CASE WHEN json_valid(message) THEN json_extract(message, '$.role') END AS role,
-	CASE WHEN json_valid(message) THEN (
+// The text parts, as archiveThreadInternal pulls them out in SQLite; big is
+// the row of a message too large for that (store.BigMessage), read alone.
+var messageQuery = strings.ReplaceAll(`SELECT created_at,
+	CASE WHEN octet_length(message) <= $big AND json_valid(message) THEN json_extract(message, '$.role') END AS role,
+	CASE WHEN octet_length(message) <= $big AND json_valid(message) THEN (
 		SELECT group_concat(json_extract(p.value, '$.text'), char(10))
 		FROM json_each(message, '$.parts') p
 		WHERE json_extract(p.value, '$.type') = 'text'
 		  AND trim(coalesce(json_extract(p.value, '$.text'), '')) <> ''
-	) END AS text
-FROM chat_messages WHERE thread_id = ? ORDER BY created_at ASC, rowid ASC`
+	) END AS text,
+	CASE WHEN octet_length(message) > $big THEN rowid END AS big
+FROM chat_messages WHERE thread_id = ? ORDER BY created_at ASC, rowid ASC`, "$big", strconv.Itoa(store.BigMessage))
+
+// readBig fills in a big message's role and text, as messageQuery gives them
+// for the others (a message deleted meanwhile keeps neither).
+func (m *Message) readBig(db *sql.DB, row int64) error {
+	rows, err := db.Query(`SELECT message FROM chat_messages WHERE rowid = ?`, row)
+	if err != nil {
+		return err
+	}
+	defer rows.Close() //nolint:errcheck
+	if rows.Next() {
+		var raw sql.RawBytes
+		if err := rows.Scan(&raw); err != nil {
+			return err
+		}
+		role, parts := store.MessageText(raw)
+		m.Role = role
+		var texts []string
+		for _, t := range parts {
+			if strings.Trim(t, " ") != "" {
+				texts = append(texts, t)
+			}
+		}
+		if len(texts) > 0 {
+			all := strings.Join(texts, "\n")
+			m.Text = &all
+		}
+	}
+	return rows.Err()
+}
 
 // Message is one row's archived text.
 type Message struct {
@@ -387,10 +419,12 @@ func (s *Service) write(t *threadRow) (bool, error) {
 		return false, err
 	}
 	var msgs []Message
+	big := map[int]int64{} // the index in msgs → the row
 	for rows.Next() {
 		var created, role any
 		var text sql.NullString
-		if err := rows.Scan(&created, &role, &text); err != nil {
+		var row sql.NullInt64
+		if err := rows.Scan(&created, &role, &text, &row); err != nil {
 			rows.Close()
 			return false, err
 		}
@@ -398,11 +432,19 @@ func (s *Service) write(t *threadRow) (bool, error) {
 		if text.Valid {
 			m.Text = &text.String
 		}
+		if row.Valid {
+			big[len(msgs)] = row.Int64
+		}
 		msgs = append(msgs, m)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return false, err
+	}
+	for i, row := range big {
+		if err := msgs[i].readBig(db, row); err != nil {
+			return false, err
+		}
 	}
 	if len(msgs) == 0 {
 		return false, nil

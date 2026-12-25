@@ -223,3 +223,29 @@ func TestDropStaleRenamed(t *testing.T) {
 		}
 	}
 }
+
+// A message of tens of MB (a tool's long output) used to end the server in
+// the middle of the pass, again two minutes after every restart, as the
+// watermark never moved (Discord: 陈硕_Kaige).
+func TestArchivesAChatWithAHugeMessage(t *testing.T) {
+	old := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = old })
+	db := seed(t)
+	output := strings.Repeat("0123456789abcdef", 60<<20/16)
+	if _, err := db.Exec(`INSERT INTO chat_messages VALUES ('m9', 't1', ?, '2026-11-01T00:00:09.000Z')`,
+		`{"role":"assistant","parts":[{"type":"text","text":"before"},{"type":"tool-Bash","output":"`+output+`"},{"type":"text","text":" "},{"type":"text","text":"after"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	s := &Service{DB: func() *sql.DB { return db }, Now: func() time.Time { return time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC) }}
+	s.dir, s.started = dir, true
+	s.archiveUpdated()
+	if got := strings.Join(files(t, dir), ","); got != ".archive-state.json,2026-11-01_One.md,2026-11-03_Two.md" {
+		t.Fatalf("files %s", got)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "2026-11-01_One.md"))
+	if want := "## Assistant (2026-11-01 00:00)\n\na\nb\n\n## Assistant (2026-11-01 00:00)\n\nbefore\nafter\n"; !strings.HasSuffix(string(b), want) || !strings.Contains(string(b), "messageCount: 4\n") {
+		t.Fatalf("One.md %.600q", b)
+	}
+}

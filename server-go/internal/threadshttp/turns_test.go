@@ -41,3 +41,18 @@ func TestTurnsListsTheUserMessagesOnThePath(t *testing.T) {
 		t.Fatalf("fresh = %s", s)
 	}
 }
+
+// A message too large for SQLite's JSON functions is read in Go: the user's
+// is listed as the others are, an agent's huge reply is not.
+func TestTurnsReadsHugeMessages(t *testing.T) {
+	db, reg, _ := setupB22(t, nil)
+	thread(t, db, "t", "T", `{"activePath":["u1","a1","u2"]}`)
+	huge := strings.Repeat("0123456789abcdef", 60<<20/16)
+	row(t, db, "u1", "t", "", t0, `{"id":"u1","role":"user","parts":[{"type":"text","text":"look"},{"type":"file","url":"`+huge+`"},{"type":"text","text":"and this"}]}`)
+	row(t, db, "a1", "t", "u1", t1, `{"id":"a1","role":"assistant","parts":[{"type":"tool-Bash","output":"`+huge+`"},{"type":"text","text":"reply"}]}`)
+	row(t, db, "u2", "t", "a1", t2, `{"id":"u2","role":"user","parts":[{"type":"text","text":"next"}]}`)
+	got := string(jsonx.Marshal(routetest.Obj(t, reg, "GET", "/api/threads/t/turns", "", 200)))
+	if want := `{"turns":[{"id":"u1","text":"look\n\nand this"},{"id":"u2","text":"next"}]}`; got != want {
+		t.Fatalf("turns = %.300s", got)
+	}
+}
