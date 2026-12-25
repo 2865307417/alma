@@ -182,7 +182,7 @@ The `manifest.json` file defines your plugin's metadata and capabilities:
 | `main` | Yes | Entry point file |
 | `engines.alma` | Yes | Required Alma version |
 | `type` | No | Plugin type (tool, ui, theme, provider, transform) |
-| `permissions` | No | Required permissions |
+| `permissions` | No | What the plugin uses. Granted when it is installed, and not a sandbox: a plugin runs inside Alma with your own access, so install only plugins you trust |
 | `activationEvents` | No | When to activate the plugin |
 | `contributes` | No | Plugin contributions |
 

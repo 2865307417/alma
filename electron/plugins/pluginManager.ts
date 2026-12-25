@@ -1168,7 +1168,9 @@ export default _default;
     }
 
     /**
-     * Request permission for a plugin
+     * Whether a plugin may use `permission`. What its manifest asks for is
+     * granted when it is installed, with no dialog; anything else is refused,
+     * and so is a permission the user has denied (PUT /api/plugins/:id/permissions).
      */
     async requestPermission(pluginId: string, permission: PluginPermission): Promise<boolean> {
         const plugin = this.plugins.get(pluginId);
@@ -1180,8 +1182,8 @@ export default _default;
             return true;
         }
 
-        // TODO: Show permission request dialog to user
-        // For now, auto-grant if in manifest
+        if (existing?.status === 'denied') return false;
+
         const manifestPermissions = plugin.manifest.permissions || [];
         if (manifestPermissions.includes(permission)) {
             const now = new Date().toISOString();
