@@ -110,6 +110,9 @@ type CoreSource struct {
 	typing coreTyping
 	procs  procLoad
 
+	// What hc last answered Snapshot, parsed.
+	keptList, keptLayout keptAnswer
+
 	// view is view.json as seen() last read it.
 	view struct {
 		fi    os.FileInfo
@@ -541,11 +544,12 @@ func (s *CoreSource) Snapshot() (*jsonx.Object, error) {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		list, listErr = s.client.Call("terminal.list", map[string]any{}, 5*time.Second)
+		list, listErr = s.callKept(&s.keptList, "terminal.list", map[string]any{})
 	}()
 	go func() {
 		defer wg.Done()
-		doc, _ = s.Layout()
+		r, _ := s.callKept(&s.keptLayout, "doc.get", map[string]any{"name": layoutDoc})
+		doc = objOf(r)
 	}()
 	go func() {
 		defer wg.Done()
@@ -566,7 +570,7 @@ func (s *CoreSource) Snapshot() (*jsonx.Object, error) {
 	}
 	for _, v := range raw {
 		if t := objOf(v); t != nil {
-			terminals = append(terminals, t)
+			terminals = append(terminals, t.Clone()) // the list is shared (keptAnswer)
 		}
 	}
 	last := map[string]float64{}

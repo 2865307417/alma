@@ -370,14 +370,6 @@ func (w *SleepSweep) rest(snapshot any, now, idle float64) {
 			has(w.AtTerminal, id) || c.Waking(id) || c.SleepOp(id) {
 			continue
 		}
-		// Last in use: when it went to sleep or was last active, else when
-		// this sweep first found it asleep.
-		last, known := e.Val("slept_at").(float64)
-		if w.LastActive != nil {
-			if at, ok := w.LastActive(p); ok {
-				last, known = math.Max(last, at), true
-			}
-		}
 		w.mu.Lock()
 		if w.restFound == nil {
 			w.restFound = map[string]float64{}
@@ -385,17 +377,33 @@ func (w *SleepSweep) rest(snapshot any, now, idle float64) {
 		if _, ok := w.restFound[id]; !ok {
 			w.restFound[id] = now
 		}
-		if !known {
-			last = w.restFound[id]
-		}
+		found := w.restFound[id]
 		at, seen := w.restChecked[id]
 		w.mu.Unlock()
-		if now-last < idle {
-			continue
-		}
+		// What the maps know comes before the files: last active reads the
+		// session's folder and every subagent's file in it, and this runs
+		// each minute over every sleeping chat.
 		if seen && now-at < RestRecheckMS {
 			continue
 		}
+		// Last in use: when it went to sleep or was last active, else when
+		// this sweep first found it asleep.
+		last, known := e.Val("slept_at").(float64)
+		if known && now-last < idle {
+			continue // last active only makes it later
+		}
+		if w.LastActive != nil {
+			if at, ok := w.LastActive(p); ok {
+				last, known = math.Max(last, at), true
+			}
+		}
+		if !known {
+			last = found
+		}
+		if now-last < idle {
+			continue
+		}
+
 		did, err := w.Rest(id)
 		w.mu.Lock()
 		if w.restChecked == nil {

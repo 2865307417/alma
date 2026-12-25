@@ -198,6 +198,12 @@ func closedMsg(err error, msg string) *RPCError {
 // Call is call(method, params, timeoutMs): one request, one answer;
 // `timeout` bounds the whole exchange.
 func (c *CoreClient) Call(method string, params any, timeout time.Duration) (any, error) {
+	return c.callWith(method, params, timeout, jsonx.Parse)
+}
+
+// callWith is Call with its answer's line parsed by parse, which must not
+// keep the line.
+func (c *CoreClient) callWith(method string, params any, timeout time.Duration, parse func(line []byte) (any, error)) (any, error) {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	type dialed struct {
@@ -238,7 +244,7 @@ func (c *CoreClient) Call(method string, params any, timeout time.Duration) (any
 			return nil, a.err
 		}
 		c.noteAnswerSize(method, len(a.line))
-		v, err := jsonx.Parse(a.line)
+		v, err := parse(a.line)
 		if err != nil {
 			return nil, err
 		}
