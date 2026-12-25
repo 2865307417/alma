@@ -106,6 +106,19 @@ fun RTCVideoSurface(
     }
 }
 
+/** The pixels a video is drawn in for a view of [view] pixels showing frames
+ *  of [frame]: the view's own, but never more than the frame has. A zoomed
+ *  remote screen is laid out several times the phone's size, and a drawing
+ *  buffer that followed it (up to 9696×5454, 210 MB each, made anew at every
+ *  step of the pinch) is past what a phone's GPU draws (Discord: fan). The
+ *  view stretches the buffer over itself, so it keeps the view's shape. */
+internal fun videoBuffer(view: IntSize, frame: IntSize): IntSize {
+    if (view.width <= 0 || view.height <= 0 || frame.width <= 0 || frame.height <= 0) return view
+    val k = maxOf(frame.width.toFloat() / view.width, frame.height.toFloat() / view.height)
+    if (k >= 1f) return view
+    return IntSize(Math.round(view.width * k).coerceAtLeast(1), Math.round(view.height * k).coerceAtLeast(1))
+}
+
 /** TextureView + EglRenderer: what `RTCMTLVideoView` is on iOS. */
 private class VideoTextureView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, VideoSink {
     private val renderer = EglRenderer("RTCVideoSurface")
@@ -113,6 +126,10 @@ private class VideoTextureView(context: Context) : TextureView(context), Texture
     private var lastW = 0
     private var lastH = 0
     private var hadSurface = false
+    /** The frames' size as the main thread knows it, and the drawing
+     *  buffer's (videoBuffer). */
+    private var frameSize = IntSize.Zero
+    private var buffer = IntSize.Zero
     @Volatile private var surfaceUp = false
     @Volatile private var counter: ScreenVideoCounter? = null
     @Volatile private var shown = true
@@ -179,7 +196,11 @@ private class VideoTextureView(context: Context) : TextureView(context), Texture
         if (w != lastW || h != lastH) {
             lastW = w
             lastH = h
-            post { onFrameSize?.invoke(w, h) }
+            post {
+                frameSize = IntSize(w, h)
+                surfaceTexture?.let(::fitBuffer)
+                onFrameSize?.invoke(w, h)
+            }
         }
         renderer.onFrame(frame)
         if (surfaceUp && shown) counter?.shown()
@@ -188,13 +209,26 @@ private class VideoTextureView(context: Context) : TextureView(context), Texture
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         val recreated = hadSurface
         hadSurface = true
+        buffer = IntSize(width, height)
+        fitBuffer(surface)
         renderer.createEglSurface(surface)
         surfaceUp = true
         counter?.surface(this, isAttachedToWindow)
         if (recreated) post { onSurfaceRecreated?.invoke() }
     }
 
-    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+    /** The view has just set the buffer to its own size. */
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        buffer = IntSize(width, height)
+        fitBuffer(surface)
+    }
+
+    private fun fitBuffer(surface: SurfaceTexture) {
+        val fit = videoBuffer(IntSize(width, height), frameSize)
+        if (fit == buffer || fit.width <= 0 || fit.height <= 0) return
+        buffer = fit
+        surface.setDefaultBufferSize(fit.width, fit.height)
+    }
 
     /** The texture stays ours (false) until the render thread has let go of
      *  it, then goes: nothing here waits on the main thread. */
