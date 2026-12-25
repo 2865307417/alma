@@ -312,13 +312,24 @@ func (a *App) hdcSend(ps *hdcPaneSt, d *hdcDraft, message string, onSent func(st
 			if herdr.AgentBlocked(err) {
 				d.askErr, d.askStatus = d.err, ps.sel.Pane.AgentStatus
 			}
-			if d.text == "" && len(d.atts) == 0 {
-				d.text, d.atts, d.caret = text, atts, utf8.RuneCountInString(text)
-			}
+			d.putBack(text, atts)
 			return
 		}
 		onSent(message)
 	})
+}
+
+// putBack puts a message that didn't go back in the box, ahead of what was
+// typed since: it was gone for good when there was any (Discord: 8ugMak1r).
+func (d *hdcDraft) putBack(text string, atts []*hdcAtt) {
+	switch {
+	case d.text == "":
+		d.text, d.caret = text, utf8.RuneCountInString(text)
+	case text != "":
+		d.text = text + "\n\n" + d.text
+		d.caret += utf8.RuneCountInString(text) + 2
+	}
+	d.atts = append(append([]*hdcAtt(nil), atts...), d.atts...)
 }
 
 // hdcPrompt sends message to the pane's agent: shown in the chat at once

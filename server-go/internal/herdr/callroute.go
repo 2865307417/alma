@@ -281,9 +281,14 @@ func (r *CallRouter) promptWent(result any, text string, timeout time.Duration) 
 	}
 	// Codex too: a long paste it folds into [Pasted Content N chars] can
 	// swallow that Enter, and the message sat in its box until Send was
-	// pressed in its terminal (Discord: arche).
+	// pressed in its terminal (Discord: arche). And pi and omp (Discord:
+	// 8ugMak1r).
 	known := func(a any) bool { return a == "claude" || a == "codex" }
-	if pane == "" || (!known(agent.Val("agent")) && !known(agent.Val("display_agent"))) {
+	var holds func(screen, text string) bool
+	if isPi(agent.Val("agent")) || isPi(agent.Val("display_agent")) {
+		holds = PiComposerHolds
+	}
+	if pane == "" || (holds == nil && !known(agent.Val("agent")) && !known(agent.Val("display_agent"))) {
 		return result, nil
 	}
 	sleep := r.Sleep
@@ -304,6 +309,7 @@ func (r *CallRouter) promptWent(result any, text string, timeout time.Duration) 
 			return err
 		},
 		Sleep: sleep,
+		Holds: holds,
 	}, text, SubmitSettleMS)
 	if err != nil {
 		return nil, err

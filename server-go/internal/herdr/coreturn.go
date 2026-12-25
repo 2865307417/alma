@@ -715,11 +715,11 @@ func PiComposer(screen string) (string, bool) {
 		rows[i] = trimEndJS(l)
 	}
 	for end := len(rows) - 1; end > 0; end-- {
-		if !ruleRow.MatchString(rows[end]) {
+		if !piRuleRow.MatchString(rows[end]) {
 			continue
 		}
 		start := end - 1
-		for start >= 0 && !ruleRow.MatchString(rows[start]) {
+		for start >= 0 && !piRuleRow.MatchString(rows[start]) {
 			start--
 		}
 		if start < 0 || end-start > 16 {

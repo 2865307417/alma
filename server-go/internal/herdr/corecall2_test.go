@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -283,6 +284,11 @@ func ccall2Run(home string, c any) any {
 		took := src.now() - from
 		settle()
 		h.mu.Lock()
+		// Go alone reads a pi's terminal far back before a message (pisend.go).
+		h.calls = slices.DeleteFunc(h.calls, func(c any) bool {
+			l := asList(c)
+			return len(l) == 5 && l[0] == "read" && l[3] == float64(piBackLines)
+		})
 		labels := append([]string{}, h.labels...)
 		sort.Strings(labels)
 		terms := []any{}

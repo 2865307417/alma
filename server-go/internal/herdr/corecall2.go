@@ -34,6 +34,11 @@ type coreTyping struct {
 	mu           sync.Mutex
 	typedAt      map[string]float64
 	started      map[string]string
+	// startedAt is when agent.start last brought an agent up in a pane.
+	startedAt map[string]float64
+	// piKeepers: the pi (its pid) in each terminal that keeps a message it
+	// isn't ready for (pisend.go).
+	piKeepers    map[string]float64
 	shellScreens map[string]shellScreen
 }
 
@@ -475,6 +480,12 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 			s.sleep(150)
 		}
 	}
+	// One just started may not listen yet (pisend.go).
+	if herdrtranscript.IsPiAgent(agent) {
+		if screen, ok := s.piReady(address, timeout); ok {
+			lastScreen, hasScreen, readAttempted = screen, true, true
+		}
+	}
 	text := paramStr(p, "text")
 	clearDraft := func(screen string, skipIfHolds bool) error {
 		if skipIfHolds && ComposerHolds(screen, text) {
@@ -580,6 +591,10 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 		},
 		Sleep: s.sleep,
 	}
+	isPi := termErr == nil && herdrtranscript.IsPiAgent(agent)
+	if isPi {
+		submitIO.Holds = PiComposerHolds
+	}
 	// Grok Build on a Windows console takes a paste's line breaks as Enter,
 	// one message a line (X: @lingran7031): a message of several lines is
 	// typed, Alt+Enter between its lines, then Enter (submit.go ConsoleLines).
@@ -624,6 +639,14 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 			}
 		}
 	}
+	var pi *piSend
+	if agent == "pi" && jsonx.TrimJS(text) != "" && !isSlashCommand(text) {
+		before := ""
+		if hasScreen {
+			before = lastScreen
+		}
+		pi = s.piSending(address, text, before, term, submitIO, timeout)
+	}
 	sent, err := s.client.Call("terminal.send", obj("terminal", address, "text", text), timeout)
 	if err != nil {
 		// The old herdr's code for an agent waiting on its own question.
@@ -655,6 +678,9 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 	// while it does; fail if it never goes (submit.go).
 	started := val(objOf(sent), "started")
 	if started == true {
+		if pi != nil {
+			return pi.went(sent)
+		}
 		return sent, nil
 	}
 	settle := SubmitSettleMS
@@ -667,14 +693,22 @@ func (s *CoreSource) agentPrompt(p *jsonx.Object, timeout time.Duration) (any, e
 		return nil, err
 	}
 	if pressed {
-		out := jsonx.NewObject()
-		if o := objOf(sent); o != nil {
-			out = o.Clone()
-		}
-		out.Set("started", true)
-		return out, nil
+		sent = withStarted(sent)
+	}
+	if pi != nil {
+		return pi.went(sent)
 	}
 	return sent, nil
+}
+
+// withStarted is terminal.send's answer with started true.
+func withStarted(sent any) *jsonx.Object {
+	out := jsonx.NewObject()
+	if o := objOf(sent); o != nil {
+		out = o.Clone()
+	}
+	out.Set("started", true)
+	return out
 }
 
 var agentKind = regexp.MustCompile(`^[\w-]+$`)
@@ -817,6 +851,9 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 			seenAt = s.now()
 		}
 		if jsonx.Truthy(val(objOf(now.Val("status")), "state")) || s.now()-seenAt > 2_500 {
+			s.typing.mu.Lock()
+			s.typing.startedAt[pane] = s.now()
+			s.typing.mu.Unlock()
 			return obj("agent", obj("name", p.Val("name"), "pane_id", coreID(pane))), nil
 		}
 	}
