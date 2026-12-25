@@ -8,6 +8,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -127,7 +129,7 @@ func (a *App) hdsDirsEditor(c *ui.Context, p *theme.Palette, dirs *[]string, in 
 				return false
 			})
 			if local && g4Btn(c, p, g4B{v: g4Outline, icon: cmpFolderOpen, iconSize: 11.375, label: i18n.T("herdr.newWorkspace.browse", "Choose…")}).Clicked() {
-				a.pickFolder(add)
+				a.pickFolderFrom(hdsPickFrom(*in, *dirs, runtime.GOOS == "windows"), add)
 			}
 			if g4Btn(c, p, g4B{v: g4Outline, icon: pjiPlus, iconSize: 13, iconOnly: true, tip: i18n.T("projectCard.addFolder", "Add folder"),
 				label: i18n.T("projectCard.addFolder", "Add folder"), disabled: strings.TrimSpace(*in) == ""}).Clicked() {
@@ -140,23 +142,117 @@ func (a *App) hdsDirsEditor(c *ui.Context, p *theme.Palette, dirs *[]string, in 
 
 // pickFolder opens the OS folder picker off the UI goroutine and hands
 // the folder picked to set on it.
-func (a *App) pickFolder(set func(string)) {
+func (a *App) pickFolder(set func(string)) { a.pickFolderFrom("", set) }
+
+// pickFolderFrom is pickFolder opening at from, or at the nearest folder
+// above it that is there; with "" the OS picks the place, the last one used
+// as a rule.
+func (a *App) pickFolderFrom(from string, set func(string)) {
 	if d1HdsPickHook != nil {
 		if path := d1HdsPickHook(); path != "" {
 			set(path)
 		}
 		return
 	}
-	if !mygo.App.IsReady() {
-		return
-	}
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Directory: true, CreateDirectories: true})
+		// Looked at here and not by the picker: a stopped WSL distro starts
+		// for it, and that takes seconds.
+		paths, err := openFolderPicker(pickStart(from, folderThere))
 		if err != nil || len(paths) == 0 || paths[0] == "" {
 			return
 		}
 		a.update(func() { set(paths[0]) })
 	}()
+}
+
+// openFolderPicker is the OS folder picker at a folder; tests stand in for it.
+var openFolderPicker = func(at string) ([]string, error) {
+	if !mygo.App.IsReady() {
+		return nil, nil
+	}
+	return mygo.Dialog.Open(mygo.OpenDialogOptions{Directory: true, CreateDirectories: true, DefaultPath: at})
+}
+
+func folderThere(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+// pickStart is the folder a picker opens at for a path somebody typed: that
+// folder, else the nearest one above it. A bare `\\wsl.localhost` is given
+// back as it is: only the Windows shell can open it (it lists the distros), a
+// stat says there is nothing there. "" when no folder can be named.
+func pickStart(typed string, there func(string) bool) string {
+	p := strings.TrimSpace(typed)
+	if rest, ok := strings.CutPrefix(p, "~"); ok && (rest == "" || rest[0] == '/' || rest[0] == '\\') {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		p = home + rest
+	}
+	if unc := strings.ReplaceAll(p, "/", `\`); strings.HasPrefix(unc, `\\`) {
+		parts := strings.FieldsFunc(unc, func(r rune) bool { return r == '\\' })
+		for n := len(parts); n > 1; n-- {
+			at := `\\` + strings.Join(parts[:n], `\`)
+			if n == 2 {
+				at += `\` // a share's top folder
+			}
+			if there(at) {
+				return at
+			}
+		}
+		if len(parts) > 0 {
+			return `\\` + parts[0]
+		}
+		return ""
+	}
+	drive := hdsWinPath(p)
+	if !drive && !strings.HasPrefix(p, "/") {
+		return ""
+	}
+	for {
+		if there(p) {
+			return p
+		}
+		trimmed := strings.TrimRight(p, `/\`)
+		i := strings.LastIndexByte(trimmed, '/')
+		if drive {
+			i = strings.LastIndexAny(trimmed, `/\`)
+		}
+		if i <= 0 {
+			return ""
+		}
+		if p = trimmed[:i]; len(p) == 2 && drive {
+			p += `\` // C: alone is the drive's current folder
+		}
+	}
+}
+
+// hdsWinPath reports a path as Windows writes it: `C:\…` or `\\host\…`.
+func hdsWinPath(p string) bool {
+	return strings.HasPrefix(p, `\\`) ||
+		len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z')
+}
+
+// hdsPickFrom is where the new-workspace dialog's picker opens: at the folder
+// typed. With nothing typed the OS goes to the place it used last. On Windows
+// any other dialog of Alma moves that place, away from a WSL distro too, so
+// there it is the folder the most used workspace is in.
+func hdsPickFrom(typed string, recent []string, windows bool) string {
+	if typed = strings.TrimSpace(typed); typed != "" || !windows {
+		return typed
+	}
+	for _, dir := range recent {
+		if !hdsWinPath(dir) {
+			continue
+		}
+		if i := strings.LastIndexAny(strings.TrimRight(dir, `/\`), `/\`); i > 2 {
+			return dir[:i]
+		}
+		return dir
+	}
+	return ""
 }
 
 // hdsNewWsDirs is the new-workspace dialog's more folders: a quiet

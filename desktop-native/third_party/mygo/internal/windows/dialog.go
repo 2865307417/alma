@@ -155,7 +155,9 @@ func setupFileDialog(dlg uintptr, opts uint32, title, button, nameLabel, default
 	}
 	if defaultPath != "" {
 		dir, name := defaultPath, ""
-		if st, err := os.Stat(defaultPath); err != nil || !st.IsDir() {
+		// A picker of folders gets a folder. It may be one only the shell
+		// knows: `\\wsl.localhost`, which has no stat, lists the distros.
+		if st, err := os.Stat(defaultPath); opts&fosPickFolders == 0 && (err != nil || !st.IsDir()) {
 			dir, name = filepath.Dir(defaultPath), filepath.Base(defaultPath)
 		}
 		var folder uintptr

@@ -22,9 +22,17 @@ A distro is no drive, so neither ever named one, although everything after the p
 - Both lists name them after the drives. In `/api/fs/browse` a distro is `Ubuntu (WSL)`, and above its top is "This PC", so phones need no update.
 - The desktop shows `Ubuntu (WSL)` for them, and the path bar's first step of a network path is its share.
 
+## The same report, second half
+
+On the Windows computer itself, New workspace's "Choose…" opens Windows' own folder dialog. Alma never told it where to start, so it ignored `\\wsl.localhost\…` in the folder field and opened at the place Windows had used last. Any other dialog can move that place, which would explain why it seemed to work one day and not the next (not confirmed on a real computer).
+
+- The dialog now opens at the folder typed, or the nearest one above it that exists (`pickStart`). This is looked up off the UI thread, because a stopped distro starts for it.
+- A bare `\\wsl.localhost` has no stat, only the shell can open it. It is handed over as it is, and a picker of folders no longer splits a path without a stat into a folder and a file name.
+- With nothing typed, on Windows it opens next to the most used workspace's folder.
+
 ## Not covered
 
-- The folder dialog of Windows itself, used on the Windows computer: Alma opens it unchanged, and it shows WSL when Explorer does. Nothing wrong was found there by reading.
+- Windows' own folder dialog still shows its "Linux" entry only when Explorer does.
 - Not tried on a real Windows computer: checked with unit tests and a Windows build and vet.
 
 ## Lesson
