@@ -400,6 +400,8 @@
         "redirectPlaceholder": "Или скажите, что делать вместо этого…",
         "typing": "Введите сообщение…",
         "askAnything": "Спросите что угодно — @ для файлов, / для команд",
+        "expandComposer": "Развернуть поле ввода",
+        "collapseComposer": "Свернуть поле ввода",
         "moreOptions": "Ещё",
         "scheduledSend": {
             "menu": "Отложенная отправка…",

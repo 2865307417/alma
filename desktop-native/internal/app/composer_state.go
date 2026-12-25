@@ -28,6 +28,12 @@ const cmpAuto = "__auto__"
 // Chat.tsx's per-thread session state and Main.tsx's local state.
 type cmpState struct {
 	ready bool
+
+	expand cmpExpandState // the opened composers (composer_expand.go)
+	// hdcEdit is the herdr composer editing a sent message that had the
+	// keyboard last frame, for the window's Esc (hdc_resend.go).
+	hdcEdit *hdcDraft
+
 	marks cmpMarks // the draft's links (cmp_marks.go)
 
 	// /api/models with capabilities (a.models only has the names).

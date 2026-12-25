@@ -499,6 +499,7 @@ func (a *App) hdcChatView(c *ui.Context, p *theme.Palette, s *hdcState, ps *hdcP
 	chatCol.Children(func() {
 		a.leadBannersView(c, p, leadSelRef(sel), rowsL, rowsR) // lead_ui.go
 		wrap := ui.Box(c.Key("hdc-scroll-wrap")).Grow(1).MinHeight(0).FillWidth()
+		a.cmpNoteFree(wrap) // composer_expand.go
 		wrap.Children(func() {
 			held, rest := groups[:hold], groups[hold:]
 			if cut > 0 {

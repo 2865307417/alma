@@ -400,6 +400,8 @@
         "redirectPlaceholder": "Or tell it what to do instead…",
         "typing": "Type a message...",
         "askAnything": "Ask anything — @ for files, / for commands",
+        "expandComposer": "Expand the message box",
+        "collapseComposer": "Collapse the message box",
         "moreOptions": "More options",
         "scheduledSend": {
             "menu": "Schedule a send…",

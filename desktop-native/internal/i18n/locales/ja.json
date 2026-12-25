@@ -399,6 +399,8 @@
         "redirectPlaceholder": "または、代わりにどうするか伝える…",
         "typing": "メッセージを入力...",
         "askAnything": "何でも聞いてください — @ でファイル、/ でコマンド",
+        "expandComposer": "入力欄を広げる",
+        "collapseComposer": "入力欄を元に戻す",
         "moreOptions": "その他のオプション",
         "scheduledSend": {
             "menu": "予約送信…",

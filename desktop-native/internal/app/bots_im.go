@@ -265,6 +265,7 @@ func (a *App) botIMChat(c *ui.Context, p *theme.Palette, ts *threadState) {
 	}
 	msgs := a.y2VisibleMsgs(ts, ts.data.Messages)
 	pane := ui.Box(c.Key("bot-im-pane")).Grow(1).MinWidth(0)
+	a.cmpNoteFree(pane)            // composer_expand.go
 	a.mpThreadFade(c, pane, ts.id) // mp_messages.go
 	pane.Children(func() {
 		a.botIMList(c, p, ts, msgs)

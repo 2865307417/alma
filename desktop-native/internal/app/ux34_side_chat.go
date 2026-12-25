@@ -977,8 +977,9 @@ func (a *App) ux34EmptyState(c *ui.Context, p *theme.Palette, parentID string) {
 	if ref := a.ux34Ref(parentID); ref != nil && ref.Agent != "" {
 		sub = i18n.T("chat.sideChat.emptySubtitleAgent", "Ask about this session without interrupting {{agent}}", "agent", ref.Agent)
 	}
-	ui.Column(c.Key("ux34-empty")).Grow(1).FillWidth().MinHeight(0).
-		AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(6).Children(func() {
+	empty := ui.Column(c.Key("ux34-empty")).Grow(1).FillWidth().MinHeight(0)
+	a.cmpNoteFree(empty) // composer_expand.go
+	empty.AlignItems(ui.Center).Justify(ui.Center).Padding(24).Gap(6).Children(func() {
 		ui.Icon(c, piMessageCirclePlus).Size(24, 24).TextColor(p.MutedForeground.Alpha(0.8)).Margin(0, 0, 4, 0)
 		ui.Text(c, i18n.T("chat.sideChat.label", "Side chat")).
 			FontSize(14).LineHeight(1.35).FontWeight(600).TextColor(p.Foreground).TextAlign(ui.Center)
