@@ -1933,9 +1933,30 @@ func directedAway(l RoomLine, botID string, directed map[string][]string) bool {
 	return ok && l.Kind == "human" && !slices.Contains(to, botID)
 }
 
+// roomCaller is the teammate whose unread message calls botID by name
+// ("@dev, can you check this?"), "" for none. "@all" calls nobody in
+// particular.
+func roomCaller(room *BotRoomSummary, botID string, unread []RoomLine) string {
+	members := make([]BotProfile, 0, len(room.Members))
+	for _, m := range room.Members {
+		members = append(members, BotProfile{ID: m.BotID, Name: m.Name, Slug: m.Slug, Enabled: true})
+	}
+	for _, l := range slices.Backward(unread) {
+		if l.Kind != "bot" || l.BotID == botID || mentionsAll(l.Text, members) {
+			continue
+		}
+		if slices.Contains(botIDs(ExtractMentionedBots(l.Text, members, "", len(members), false)), botID) {
+			return roomLineLabel(l)
+		}
+	}
+	return ""
+}
+
 // roomTriageGate decides whether a woken bot thinks. Deterministic checks
 // first (Cumora triage-core.ts), then the small model for bot-only news;
-// that one fails closed. why says which rule decided.
+// that one fails closed. A teammate's "@name" is a deterministic one: the
+// small model, or none being set, or the owner being away kept a called bot
+// silent (Discord: 老李). why says which rule decided.
 func (o *Orchestrator) roomTriageGate(ctx context.Context, host RoomHost, room *BotRoomSummary, bot *BotProfile, log, unread []RoomLine, directed map[string][]string, humanAt time.Time, turnModel string) (bool, string, string) {
 	if len(unread) == 0 {
 		return false, "", "empty-inbox"
@@ -1956,6 +1977,9 @@ func (o *Orchestrator) roomTriageGate(ctx context.Context, host RoomHost, room *
 		return false, "", "system-only"
 	}
 	sinceHuman, distinct := roomLoopState(log)
+	if by := roomCaller(room, bot.ID, unread); by != "" && sinceHuman < roomHardLoopCap {
+		return true, by + ` called you by name. Do or answer what they ask of you; when it is only a thanks, an agreement or a wrap-up, reply "(no output)".`, "called by " + by
+	}
 	claimed := o.roomClaimed(ctx, room.ThreadID)
 	if claimed || roomHumanActive(log, humanAt) {
 		if sinceHuman >= roomHardLoopCap {
