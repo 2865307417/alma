@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"unsafe"
@@ -38,7 +39,7 @@ func WatchTree(root string, l Listener, onErr func(error)) (io.Closer, error) {
 		unix.Close(fd)
 		return nil, err
 	}
-	t := &linuxTree{root: root, fd: fd, l: l, onErr: onErr, wake: pw, wakeR: pr,
+	t := &linuxTree{root: root, fd: fd, l: l, onErr: onErr, ignore: loadIgnore(root), wake: pw, wakeR: pr,
 		byWD: map[int]string{}, byRel: map[string]int{}, done: make(chan struct{})}
 	if err := t.watchDir("", true); err != nil {
 		t.closeFDs()
@@ -53,6 +54,7 @@ type linuxTree struct {
 	fd        int
 	l         Listener
 	onErr     func(error)
+	ignore    []*regexp.Regexp // the workspace's ignorePatterns, see loadIgnore
 	wake      *os.File
 	wakeR     *os.File
 	mu        sync.Mutex
@@ -70,6 +72,10 @@ func (t *linuxTree) abs(rel string) string {
 	}
 	return filepath.Join(t.root, rel)
 }
+
+// ignores is ShouldIgnore plus the workspace's ignorePatterns: an excluded
+// folder gets no inotify watch, so it costs nothing here.
+func (t *linuxTree) ignores(rel string) bool { return ignoredBy(rel, t.ignore) }
 
 // watchDir is LinuxTreeWatcher.watchDir; called with t.mu held, except
 // at start.
@@ -121,7 +127,7 @@ func (t *linuxTree) watchDir(rel string, isRoot bool) error {
 		if rel != "" {
 			child = rel + "/" + e.Name()
 		}
-		if !ShouldIgnore(child) {
+		if !t.ignores(child) {
 			_ = t.watchDir(child, false)
 		}
 	}
@@ -222,7 +228,7 @@ func (t *linuxTree) onEvent(wd int, mask uint32, name string) {
 	}
 	t.mu.Unlock()
 	t.l(eventType, relPath)
-	if eventType != EventRename || ShouldIgnore(relPath) {
+	if eventType != EventRename || t.ignores(relPath) {
 		return
 	}
 	st, err := os.Stat(filepath.Join(t.root, relPath))

@@ -143,18 +143,21 @@ func loadIgnore(root string) []*regexp.Regexp {
 	return snapshots.CompileIgnoreGlobs(o.Val("ignorePatterns"))
 }
 
-// ignores is ShouldIgnore plus the workspace's own ignorePatterns.
-func (w *watch) ignores(rel string) bool {
+// ignoredBy is ShouldIgnore plus a workspace's own ignorePatterns globs.
+func ignoredBy(rel string, globs []*regexp.Regexp) bool {
 	if ShouldIgnore(rel) {
 		return true
 	}
-	for _, re := range w.ignore {
+	for _, re := range globs {
 		if re.MatchString(rel) {
 			return true
 		}
 	}
 	return false
 }
+
+// ignores is ShouldIgnore plus the workspace's own ignorePatterns.
+func (w *watch) ignores(rel string) bool { return ignoredBy(rel, w.ignore) }
 
 // Event is a FileChangeEvent.
 type Event struct {
