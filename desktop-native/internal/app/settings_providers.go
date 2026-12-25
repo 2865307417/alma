@@ -66,12 +66,12 @@ func provExtractID(v any) string {
 func provDisplayName(m provModel) string {
 	name, id := provMName(m), provMID(m)
 	if name != "" && name != id {
-		return name
+		return api.ShortModelName(name)
 	}
 	if id == "" {
 		return provT("settings.providersUi.unknownModel")
 	}
-	return id
+	return api.ShortModelName(id)
 }
 
 type provTestRes struct {
