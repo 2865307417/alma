@@ -10,6 +10,8 @@ package turns
 // it hands to Node says so (Gated), so Node skips them.
 
 import (
+	"context"
+	"os"
 	"regexp"
 
 	"github.com/yetone/alma/server-go/ai"
@@ -96,14 +98,21 @@ func (t *turn) personalPreGate(def nodebridge.TurnTool, input any, opts ai.ToolE
 }
 
 // personalKeepsInNode: a held turn's (the agent's main thread, a
-// background run) Task and run_script run in Node, where the tools they
-// run are held to the gate; Go's subagents and scripts are not.
+// background run) Task runs in Node, where the tools a subagent runs are
+// held to the gate; Go's subagents are not. Its run_script runs in Go
+// (PM-501), which holds every call of the script to the gate (ptcGate), as
+// long as Go holds the script's session: Node's own sessions do not come by
+// here.
 func (t *turn) personalKeepsInNode(def nodebridge.TurnTool, opts ai.ToolExecutionOptions) bool {
 	if t.p.PersonalGate == nil || t.r == nil || t.r.PersonalHeld == nil {
 		return false
 	}
 	switch nativeKindOf(def) {
-	case "Task", "run_script":
+	case "Task":
+	case "run_script":
+		if nt := t.p.NativeTools; personalScriptInGo() && t.r.PTC != nil && t.r.PersonalGate != nil && nt != nil && nt.RunScript != nil && nt.RunScript.PTC != nil {
+			return false
+		}
 	default:
 		return false
 	}
@@ -116,4 +125,33 @@ func (t *turn) personalKeepsInNode(def nodebridge.TurnTool, opts ai.ToolExecutio
 		source = *t.p.PersonalGate.Source
 	}
 	return t.r.PersonalHeld(ctx, t.p.ThreadID, source)
+}
+
+// personalScriptInGo is PM-501's switch.
+func personalScriptInGo() bool { return os.Getenv("ALMA_NODE_PERSONAL_RUN_SCRIPT") != "1" }
+
+// ptcGate holds one call of a script to the personal agent's rules, as the
+// turn's own calls are, with the turn's source: what a background run may
+// not do, or has to ask for, it may not do from a script either. block is
+// the call's result, "" lets it run (in Go, or in Node, which then only sees
+// a script's call). No ack: the script's own call gave it.
+func (t *turn) ptcGate(ctx context.Context, call ptcCall) (block string) {
+	pg := t.p.PersonalGate
+	if pg == nil || t.r == nil || t.r.PersonalGate == nil || t.p.ThreadID == "" {
+		return ""
+	}
+	args := call.args
+	if ri, ok := nativeInputFor(call.name, args); ok { // the gate reads the input as the tool gets it
+		args = ri
+	}
+	raw, err := jsjson.Marshal(args)
+	if err != nil {
+		raw = []byte("{}")
+	}
+	source := ""
+	if pg.Source != nil {
+		source = *pg.Source
+	}
+	block, _ = t.r.PersonalGate(ctx, call.name, raw, t.p.ThreadID, source, "")
+	return block
 }

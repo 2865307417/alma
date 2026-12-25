@@ -109,16 +109,18 @@ func TestPtcInvokeNative(t *testing.T) {
 }
 
 func TestUIPreview(t *testing.T) {
-	if s, ok := uiPreview("abc", 2); !ok || s != "ab…" {
-		t.Errorf("cut = %q %v", s, ok)
-	}
-	if s, ok := uiPreview(jsjson.Obj("a", 1.0), 600); !ok || s != `{"a":1}` {
-		t.Errorf("object = %q %v", s, ok)
-	}
-	if _, ok := uiPreview("a😀b", 2); ok {
-		t.Error("a cut through a surrogate pair must be Node's")
-	}
-	if s, ok := uiPreview("😀b", 2); !ok || s != "😀…" {
-		t.Errorf("pair kept = %q %v", s, ok)
+	for _, c := range []struct {
+		v    any
+		max  int
+		want string
+	}{
+		{"abc", 2, "ab…"},
+		{jsjson.Obj("a", 1.0), 600, `{"a":1}`},
+		{"a😀b", 2, "a…"}, // never half a pair
+		{"😀b", 2, "😀…"},
+	} {
+		if s := uiPreview(c.v, c.max); s != c.want {
+			t.Errorf("uiPreview(%v, %d) = %q, want %q", c.v, c.max, s, c.want)
+		}
 	}
 }

@@ -127,3 +127,29 @@ func TestNodeLessRunScriptFallsBack(t *testing.T) {
 		})
 	}
 }
+
+// PM-501: a background run's script stays in Go from the call to the
+// sandbox, and what the script calls is held to the agent's rules.
+func TestHeldRunScriptStaysInGo(t *testing.T) {
+	if !localBridgeInGo() {
+		t.Skip("Node-less turns are off here")
+	}
+	tr, fb, d := nodeLessRunScriptTurn(t)
+	answer(t, d, true)
+	g, src := &gateHook{}, "cron"
+	tr.r.PersonalGate = g.gate
+	tr.r.PersonalHeld = func(context.Context, string, string) bool { return true }
+	tr.p.PersonalGate = &nodebridge.TurnPersonalGate{Source: &src}
+	def := nodebridge.TurnTool{Name: "run_script", Native: &nodebridge.TurnNativeTool{Kind: "run_script"}}
+	if tr.personalKeepsInNode(def, ai.ToolExecutionOptions{ToolCallID: "call1", Ctx: tr.ctx}) {
+		t.Fatal("kept in Node")
+	}
+	if _, handled, err := runScriptCall(tr); err != nil || !handled || len(fb.got) != 1 || tr.shellOpen {
+		t.Fatalf("handled %v err %v, %d sandbox runs, shell %v", handled, err, len(fb.got), tr.shellOpen)
+	}
+	g.block = "not in the background"
+	ans, _, ok := tr.ptcNative(ptchost.Context{ThreadID: tr.p.ThreadID})(tr.ctx, []byte(`{"name":"Bash","args":{"command":"rm x"}}`))
+	if !ok || string(ans) != `{"result":"not in the background"}` || len(g.calls) != 1 || g.calls[0].source != "cron" {
+		t.Fatalf("inner call: %v %s %+v", ok, ans, g.calls)
+	}
+}

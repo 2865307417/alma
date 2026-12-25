@@ -11,6 +11,7 @@ import (
 	"github.com/yetone/alma/server-go/ai"
 	"github.com/yetone/alma/server-go/ai/jsjson"
 	"github.com/yetone/alma/server-go/internal/nodebridge"
+	"github.com/yetone/alma/server-go/internal/ptchost"
 )
 
 type gateCall struct{ tool, input, thread, source, userMsg string }
@@ -188,7 +189,22 @@ func TestG178HeldTaskStaysInNode(t *testing.T) {
 	}
 	held = true
 	if !tr.personalKeepsInNode(task, opts) || !tr.personalKeepsInNode(script, opts) || tr.personalKeepsInNode(read, opts) {
-		t.Fatal("held: Task and run_script stay in Node, Read does not")
+		t.Fatal("held: Task stays in Node, and so does run_script when Go has no session for it; Read does not")
+	}
+	// PM-501: with the session Go's, so is the script.
+	tr.r.PTC = ptchost.New(func() string { return "" }, "s", nil)
+	tr.p.NativeTools = &nodebridge.TurnNativeTools{RunScript: &nodebridge.TurnNativeRunScript{}}
+	tr.r.PersonalGate = (&gateHook{}).gate
+	if !tr.personalKeepsInNode(script, opts) {
+		t.Fatal("held run_script without ptcPrepare's answer: the session is Node's, so is the call")
+	}
+	tr.p.NativeTools.RunScript.PTC = &nodebridge.TurnNativePTC{}
+	if tr.personalKeepsInNode(script, opts) || !tr.personalKeepsInNode(task, opts) {
+		t.Fatal("held run_script with Go's session: Go's; Task still Node's")
+	}
+	t.Setenv("ALMA_NODE_PERSONAL_RUN_SCRIPT", "1")
+	if !tr.personalKeepsInNode(script, opts) {
+		t.Fatal("the switch leaves it to Node")
 	}
 	tr.p.PersonalGate = nil
 	if tr.personalKeepsInNode(task, opts) {

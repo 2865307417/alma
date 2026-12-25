@@ -755,6 +755,7 @@ func New(cfg Config) *Server {
 		// G178: the personal agent's ack and gate, before each call.
 		tr.PersonalGate = s.personalToolGate
 		tr.PersonalHeld = s.personalToolHeld
+		tr.ToolsList = s.toolsListFor
 		// go-bridge(taskresolve): the native Task resolves its inputs here
 		// instead of in Node's `begin`; ALMA_NODE_TASK_RESOLVE=1 keeps Node's.
 		if taskresolve.Enabled() {

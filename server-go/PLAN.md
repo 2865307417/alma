@@ -24563,8 +24563,11 @@ server whose token was about to run out woke Node at launch
   Node runs, any turn while a plugin hooks tool execution (Node sends no
   personalGate, Go composes none), and before Node's start op (no agent:
   ok=false).
-- A held turn's Task and run_script still run in Node, where the tools
-  they run are gated per call; Go's subagents and scripts are not gated.
+- A held turn's Task still runs in Node, where the tools it runs are gated
+  per call; Go's subagents are not gated. Its run_script runs in Go since
+  PM-501, which gates each call of the script with the turn's own source
+  (ptcGate) before Go or Node runs it; ALMA_NODE_PERSONAL_RUN_SCRIPT=1
+  leaves it to Node again.
 - turns' NodeLess Task/run_script and subagent Bash tests fail on Windows
   before and after this (/bin/bash, paths).
 

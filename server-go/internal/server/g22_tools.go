@@ -41,6 +41,20 @@ func (s *Server) toolsListAll(ctx context.Context) ([]byte, bool) {
 	return b, ok
 }
 
+// toolsListFor is a script's listTools() (Runner.ToolsList): the same list
+// for a thread, Node's when the thread's project allows only some tools.
+func (s *Server) toolsListFor(ctx context.Context, threadID string) ([]byte, bool) {
+	if threadID != "" {
+		if s.turnTools == nil || s.turnTools.Boundary == nil {
+			return nil, false
+		}
+		if restricted, _, _, _, err := s.turnTools.Boundary(ctx, threadID); err != nil || restricted {
+			return nil, false
+		}
+	}
+	return s.toolsListGo(ctx)
+}
+
 func (s *Server) toolsListShadow(mine []byte) {
 	status, theirs, err := s.Bridge.Get(context.Background(), "/api/tools/list")
 	if err != nil || status != http.StatusOK {

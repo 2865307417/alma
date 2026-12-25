@@ -71,6 +71,9 @@ type Context struct {
 	// the turn runs natively: the response body and the call's record (the
 	// toolCalls element). ok false forwards the call to Node.
 	Native func(ctx context.Context, body []byte) (answer, record []byte, ok bool)
+	// List (PM-501), set by the turn, is the body of the session's
+	// listTools(); ok false asks Node.
+	List func(ctx context.Context) (body []byte, ok bool)
 }
 
 type session struct {
@@ -292,6 +295,12 @@ func (h *Host) list(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) er
 	c, ok := h.verify(id, q.Get("token"))
 	if !ok {
 		return httpx.ErrDefer
+	}
+	if c.List != nil {
+		if body, ok := c.List(r.Context()); ok {
+			httpx.Send(w, r, http.StatusOK, "application/json; charset=utf-8", body)
+			return nil
+		}
 	}
 	h.forward(w, r, &fwd{session: id, ctx: c}, "listTools")
 	return nil
