@@ -829,10 +829,12 @@ export class MemorySleepService {
                         });
                         synthesizedIds.push(created.id);
                     } catch (e) {
-                        console.error('[MemorySleep] Synthesis insert failed:', e);
-                        // If we already inserted some synth and this one fails,
-                        // keep going — losing one merged record is better than
-                        // rolling back the whole cluster.
+                        // Which synthesis says what an archived memory said
+                        // isn't known, so with one missing the cluster stays
+                        // as it was (Discord: Been).
+                        console.error('[MemorySleep] Synthesis insert failed, its memories stay:', e);
+                        for (const id of synthesizedIds) memoryService.deleteMemory(id);
+                        return 0;
                     }
                 }
             }

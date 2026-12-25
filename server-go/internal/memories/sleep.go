@@ -18,6 +18,7 @@ package memories
 // {op: 'event'}.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -1434,14 +1435,12 @@ func (s *Sleep) layer3Merge(ctx context.Context, cluster []*sleepMemory, runID s
 			if err != nil {
 				return 0, err
 			}
-			rep := ranked[0]
-			for _, it := range synth {
-				id, err := s.insertSynthesis(ctx, cluster, rep, it)
-				if err != nil {
-					log.Printf("[MemorySleep] Synthesis insert failed: %v", err)
-					continue
-				}
-				synthesized = append(synthesized, id)
+			synthesized, err = s.insertSyntheses(ctx, cluster, ranked[0], synth)
+			if err != nil {
+				// Nothing was written, so the memories they were to stand
+				// for stay (Discord: Been).
+				log.Printf("[MemorySleep] Synthesis insert failed, its memories stay: %v", err)
+				return 0, nil
 			}
 		}
 	}
@@ -1471,44 +1470,49 @@ func (s *Sleep) layer3Merge(ctx context.Context, cluster []*sleepMemory, runID s
 	return s.archive(ctx, deleteIDs, "llm_merge", runID, survivor)
 }
 
-// insertSynthesis is generateEmbedding + addMemory for one synthesis. One
-// that can't be embedded now is stored without a vector (words.go): the
-// memories it stands for are archived either way.
-func (s *Sleep) insertSynthesis(ctx context.Context, cluster []*sleepMemory, rep *sleepMemory, it synthItem) (string, error) {
-	content := it.content
-	emb, err := s.svc.Embed(ctx, &content)
-	if err != nil {
-		return "", err
-	}
-	if emb.Failed || emb.NoProvider || emb.Unusual {
-		log.Printf("[MemorySleep] Synthesis stored without a vector: %s", emb.Text)
-		emb = nil
-	}
-	meta, _, err := buildSynthesisMetadata(cluster, rep, it.durability)
-	if err != nil {
-		return "", err
-	}
-	o := addOpts{metadata: meta}
-	o.threadID, _ = optString(rep.row.Val("threadId"))
-	o.messageID, _ = optString(rep.row.Val("messageId"))
-	o.userID, _ = optString(rep.row.Val("userId"))
-	var id string
-	var txErr error
-	if err := writeTx(ctx, s.db(), func(tx *sql.Tx) error {
-		row, err := insertMemory(tx, content, emb, o)
+// insertSyntheses is generateEmbedding + addMemory for a cluster's
+// syntheses, all of them or none: which one says what an archived memory
+// said isn't known. One that can't be embedded now is stored without a
+// vector (words.go).
+func (s *Sleep) insertSyntheses(ctx context.Context, cluster []*sleepMemory, rep *sleepMemory, synth []synthItem) ([]string, error) {
+	embs := make([]*nodebridge.MemoryEmbedding, len(synth))
+	for i := range synth {
+		emb, err := s.svc.Embed(ctx, &synth[i].content)
 		if err != nil {
-			txErr = err
-			return err
+			return nil, err
 		}
-		id, _ = row.Val("id").(string)
-		return nil
-	}); err != nil {
-		if txErr != nil {
-			return "", txErr
+		if emb.Failed || emb.NoProvider || emb.Unusual {
+			log.Printf("[MemorySleep] Synthesis stored without a vector: %s", emb.Text)
+			emb = nil
 		}
-		return "", err
+		embs[i] = emb
 	}
-	return id, nil
+	var ids []string
+	var why error // writeTx has only one error of its own
+	err := writeTx(ctx, s.db(), func(tx *sql.Tx) (err error) {
+		defer func() { why = err }()
+		for i, it := range synth {
+			meta, _, err := buildSynthesisMetadata(cluster, rep, it.durability)
+			if err != nil {
+				return err
+			}
+			o := addOpts{metadata: meta}
+			o.threadID, _ = optString(rep.row.Val("threadId"))
+			o.messageID, _ = optString(rep.row.Val("messageId"))
+			o.userID, _ = optString(rep.row.Val("userId"))
+			row, err := insertMemory(tx, it.content, embs[i], o)
+			if err != nil {
+				return err
+			}
+			id, _ := row.Val("id").(string)
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, cmp.Or(why, err)
+	}
+	return ids, nil
 }
 
 // RunScheduler is start() + scheduleTick: it heals interrupted runs once
