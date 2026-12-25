@@ -2767,6 +2767,7 @@ func (s *Server) Run(ctx context.Context) error {
 	s.bootPending.Store(false)
 	s.parkerStart(ctx)  // G245: an unused Node is parked again
 	s.herdrGoStart(ctx) // G136
+	s.resumeRoomLanes(ctx)
 	if s.swarms != nil {
 		s.swarms.Start() // G158
 	}

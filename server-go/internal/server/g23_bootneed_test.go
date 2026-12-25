@@ -24,7 +24,7 @@ func g23DB(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { db.Close() })
 	for _, q := range []string{
-		`CREATE TABLE chat_threads (id TEXT PRIMARY KEY, title TEXT NOT NULL, is_generating BOOLEAN DEFAULT FALSE, prompt_app_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE chat_threads (id TEXT PRIMARY KEY, title TEXT NOT NULL, is_generating BOOLEAN DEFAULT FALSE, prompt_app_id TEXT, metadata TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
 		`CREATE TABLE chat_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, message TEXT NOT NULL, timestamp TEXT NOT NULL)`,
 		`CREATE TABLE migrations (name TEXT PRIMARY KEY, executed_at TEXT)`,
 	} {

@@ -61,7 +61,18 @@ const (
 	roomDeltaMaxLines = 40
 	// roomHeldShown bounds the newer messages a HELD reply lists.
 	roomHeldShown = 8
+	// roomLaneRetryMax is how often in a row a wake whose turn never got
+	// into its lane is tried again before it waits for the next message.
+	roomLaneRetryMax = 8
+	// roomLaneReplaceAt: that many of them in a row on a busy lane, and the
+	// lane is replaced: whatever holds it will not let go.
+	roomLaneReplaceAt = 2
 )
+
+// roomResumeNote opens the message a member is woken with when a restart cut
+// its turn off. It starts as startup recovery's own message does (package
+// recovery), which is how the crash-loop guard counts it.
+const roomResumeNote = "[System: The app was restarted while you were in the middle of a task. Your last turn in this room was cut off and nothing of it was posted; what you had done is above. Carry on from there and do not repeat work that is finished. The room as it is now:]"
 
 var (
 	// roomWakeDebounce folds a burst of wakes into one run (Cumora 500ms).
@@ -70,6 +81,18 @@ var (
 	roomLaneTurnTimeout = 10 * time.Minute
 	// roomLaneBusyWait is how long a run waits for its lane to free up.
 	roomLaneBusyWait = 5 * time.Second
+	// A lane another turn still holds is waited for by looking every
+	// roomLanePoll; from roomLaneStopAfter on, that turn is asked to stop,
+	// and asked again every roomLaneStopAgain. It is gone when its end is
+	// seen, or when the lane has been idle for roomLaneSettle.
+	roomLanePoll      = 100 * time.Millisecond
+	roomLaneStopAfter = 400 * time.Millisecond
+	roomLaneStopAgain = 1500 * time.Millisecond
+	roomLaneSettle    = 300 * time.Millisecond
+	// roomLaneRetry is the wait before a wake whose turn never got into its
+	// lane is tried again; it doubles up to roomLaneRetryCap.
+	roomLaneRetry    = 3 * time.Second
+	roomLaneRetryCap = time.Minute
 	// roomRateLimitBackoff and roomOperatorFixBackoff are how long a bot
 	// sits out after a rate limit, or an error only the owner can fix.
 	roomRateLimitBackoff   = 60 * time.Second
@@ -260,6 +283,11 @@ type roomRunner struct {
 	retry      *time.Timer
 	noticeAt   time.Time
 	budgetDay  string
+	// unsent counts the wakes in a row whose turn never got into the lane.
+	unsent int
+	// resumed: a restart cut this bot's turn off (ResumeMember); its next
+	// turn is told so, and needs no triage.
+	resumed bool
 }
 
 // roomLaneState is a room's concurrent floor.
@@ -467,6 +495,9 @@ func (o *Orchestrator) laneInitLocked() {
 	if o.laneWaits == nil {
 		o.laneWaits = map[string]chan laneDone{}
 	}
+	if o.laneLeft == nil {
+		o.laneLeft = map[string]bool{}
+	}
 	if o.bigSem == nil {
 		o.bigSem = make(roomSem, roomBigBrainSlots)
 	}
@@ -575,6 +606,22 @@ func (o *Orchestrator) wakeRunner(roomID, botID string) {
 	r.timer = time.AfterFunc(roomWakeDebounce, func() { o.runRunner(roomID, botID) })
 	o.mu.Unlock()
 	o.syncRoomGenerating(roomID)
+}
+
+// ResumeMember wakes a member whose turn a restart cut off, to carry on in
+// its lane and answer in the room as usual. One already at work in the room
+// since the start is left alone: it has read the room.
+func (o *Orchestrator) ResumeMember(roomID, botID string) bool {
+	o.mu.Lock()
+	r := o.runnerLocked(roomID, botID)
+	if r.busy || r.timer != nil || !r.fresh {
+		o.mu.Unlock()
+		return false
+	}
+	r.resumed = true
+	o.mu.Unlock()
+	o.wakeRunner(roomID, botID)
+	return true
 }
 
 // runRunner runs a bot's turns until no wake is left over.
@@ -751,7 +798,7 @@ func (o *Orchestrator) runLane(ctx context.Context, r *roomRunner) {
 		return
 	}
 	st := o.roomStateLocked(r.room)
-	seen := r.seen
+	seen, resumed := r.seen, r.resumed
 	directed := maps2Clone(st.directed)
 	humanAt := st.humanAt
 	o.mu.Unlock()
@@ -759,11 +806,17 @@ func (o *Orchestrator) runLane(ctx context.Context, r *roomRunner) {
 	log := host.RoomLog(ctx, r.room, roomLogWindow)
 	unread := roomUnreadSince(log, bot.ID, seen)
 	turnModel := o.botTurnModel(ctx, host, bot, r.room)
-	wake, note, why := o.roomTriageGate(ctx, host, room, bot, log, unread, directed, humanAt, turnModel)
+	wake, note, why := resumed && len(unread) > 0, "", ""
+	if !wake {
+		wake, note, why = o.roomTriageGate(ctx, host, room, bot, log, unread, directed, humanAt, turnModel)
+	}
 	if ctx.Err() != nil {
 		return
 	}
 	if !wake {
+		o.mu.Lock()
+		r.resumed = false // nothing new to answer: nothing to carry on for
+		o.mu.Unlock()
 		if why != "empty-inbox" {
 			stdlog.Printf("[Room] %s in %s: stays quiet (%s)", bot.Slug, r.room, why)
 		}
@@ -831,6 +884,9 @@ func (o *Orchestrator) runLane(ctx context.Context, r *roomRunner) {
 	if delta == "" {
 		return
 	}
+	if resumed && host.ThreadMessageCount(ctx, lane) > 0 { // not a lane just made
+		delta = roomResumeNote + "\n\n" + delta
+	}
 	o.mu.Lock()
 	prevSeen := r.seen
 	r.seen = max(r.seen, newest)
@@ -860,14 +916,27 @@ func (o *Orchestrator) runLane(ctx context.Context, r *roomRunner) {
 	// Every turn is paid for, posted or not (held, dropped, silent, failed),
 	// so the budget is checked whenever a lane finishes, not only after a post.
 	defer o.roomBudgetSpent(context.WithoutCancel(ctx), host, r.room)
-	for {
+	for first := true; ; first = false {
 		o.recordLaneSpend(ctx, host, room, bot, out)
+		o.mu.Lock()
+		if out.unsent {
+			// The lane was never given this message: what it said is still
+			// to be read, by the run that comes next (postmortem 494).
+			r.seen = prevSeen
+			if first {
+				r.fresh = fresh
+			}
+		} else {
+			r.unsent = 0
+			r.resumed = false
+		}
+		o.mu.Unlock()
 		if out.cancelled || ctx.Err() != nil {
 			stdlog.Printf("[Room] %s in %s: stopped", bot.Slug, r.room)
 			return
 		}
 		if out.err != "" {
-			o.laneFailed(ctx, host, r, room, bot, out.err, prevSeen)
+			o.laneFailed(ctx, host, r, room, bot, out, prevSeen)
 			return
 		}
 		o.pacer.onOk()
@@ -1138,61 +1207,150 @@ type laneOutcome struct {
 	msgID     string
 	err       string
 	cancelled bool
-	data      *jsonx.Object
+	// unsent: the turn never got into the lane, which so was not shown its
+	// message; busy: because another turn held the lane.
+	unsent bool
+	busy   bool
+	data   *jsonx.Object
 }
 
-// laneTurn runs one turn in a lane and waits for it to end.
-func (o *Orchestrator) laneTurn(ctx context.Context, host RoomHost, opts StartBotTurnOpts) laneOutcome {
+// waitLane registers the wait for the next end of a turn in lane.
+func (o *Orchestrator) waitLane(lane string) chan laneDone {
 	ch := make(chan laneDone, 1)
 	o.mu.Lock()
 	o.laneInitLocked()
-	o.laneWaits[opts.ThreadID] = ch
+	o.laneWaits[lane] = ch
 	o.mu.Unlock()
-	unwait := func() {
-		o.mu.Lock()
-		if o.laneWaits[opts.ThreadID] == ch {
-			delete(o.laneWaits, opts.ThreadID)
-		}
-		o.mu.Unlock()
+	return ch
+}
+
+func (o *Orchestrator) unwaitLane(lane string, ch chan laneDone) {
+	o.mu.Lock()
+	if o.laneWaits[lane] == ch {
+		delete(o.laneWaits, lane)
 	}
+	o.mu.Unlock()
+}
+
+// laneTurn runs one turn in a lane and waits for it to end. Only this
+// member's runs use its lane, so a turn found in it is a leftover nobody
+// waits for (one that did not stop in time, or one a restart resumed): it is
+// cleared out first.
+func (o *Orchestrator) laneTurn(ctx context.Context, host RoomHost, opts StartBotTurnOpts) laneOutcome {
+	lane := opts.ThreadID
 	deadline := time.Now().Add(roomLaneBusyWait)
+	o.mu.Lock()
+	leftover := o.laneLeft[lane]
+	o.mu.Unlock()
 	for {
+		if leftover {
+			o.clearLane(ctx, host, lane, deadline)
+			if ctx.Err() != nil {
+				return laneOutcome{cancelled: true, unsent: true}
+			}
+		}
+		// Each try waits on a channel of its own: a leftover's end must not
+		// be read as this turn's, or its old words are posted as the answer.
+		shown := host.ThreadMessageCount(ctx, lane)
+		ch := o.waitLane(lane)
 		err := host.StartBotTurn(ctx, opts)
 		if err == nil {
-			break
+			return o.laneEnd(ctx, host, lane, ch, shown)
 		}
-		if ctx.Err() != nil {
-			unwait()
-			return laneOutcome{cancelled: true}
+		o.unwaitLane(lane, ch)
+		busy := strings.Contains(err.Error(), "busy")
+		switch {
+		case ctx.Err() != nil:
+			return laneOutcome{cancelled: true, unsent: true}
+		case !busy || !time.Now().Before(deadline):
+			return laneOutcome{err: err.Error(), unsent: true, busy: busy}
 		}
-		if !strings.Contains(err.Error(), "busy") || time.Now().After(deadline) {
-			unwait()
-			return laneOutcome{err: err.Error()}
-		}
-		select {
-		case <-ctx.Done():
-			unwait()
-			return laneOutcome{cancelled: true}
-		case <-time.After(200 * time.Millisecond):
-		}
+		leftover = true
 	}
+}
+
+// laneEnd waits for a started turn to end. shown is how many messages the
+// lane had before it.
+func (o *Orchestrator) laneEnd(ctx context.Context, host RoomHost, lane string, ch chan laneDone, shown int) laneOutcome {
 	timeout := time.NewTimer(roomLaneTurnTimeout)
 	defer timeout.Stop()
 	select {
 	case d := <-ch:
 		return laneResult(ctx, host, d)
 	case <-ctx.Done():
-		host.StopGeneration(opts.ThreadID)
+		o.stopLane(host, lane, ch)
+		// Stopped before its message was stored: the lane never saw it.
+		return laneOutcome{cancelled: true, unsent: host.ThreadMessageCount(context.WithoutCancel(ctx), lane) <= shown}
+	case <-timeout.C:
+		o.stopLane(host, lane, ch)
+		return laneOutcome{err: "timed out"}
+	}
+}
+
+// stopLane stops the turn whose end ch waits for, and waits until it has
+// ended, asking again while it runs on: a stop that comes before the turn is
+// registered where it runs finds nothing to stop. One that will not end in
+// roomPreemptWait is left behind, for the lane's next turn to clear.
+func (o *Orchestrator) stopLane(host RoomHost, lane string, ch chan laneDone) {
+	over := time.NewTimer(roomPreemptWait)
+	defer over.Stop()
+	for {
+		host.StopGeneration(lane)
 		select {
 		case <-ch:
-		case <-time.After(roomPreemptWait):
-			unwait()
+			return
+		case <-time.After(roomLaneStopAgain):
+		case <-over.C:
+			o.mu.Lock()
+			if o.laneWaits[lane] == ch { // else it ended just now
+				delete(o.laneWaits, lane)
+				o.laneLeft[lane] = true
+			}
+			o.mu.Unlock()
+			return
 		}
-		return laneOutcome{cancelled: true}
-	case <-timeout.C:
-		host.StopGeneration(opts.ThreadID)
-		unwait()
-		return laneOutcome{err: "timed out"}
+	}
+}
+
+// clearLane waits until the turn that holds lane is gone, stopping it, or
+// until deadline.
+func (o *Orchestrator) clearLane(ctx context.Context, host RoomHost, lane string, deadline time.Time) {
+	ch := o.waitLane(lane)
+	defer o.unwaitLane(lane, ch)
+	tick := time.NewTicker(roomLanePoll)
+	defer tick.Stop()
+	ask := time.Now().Add(roomLaneStopAfter)
+	var idle time.Time
+	for {
+		select {
+		case <-ch:
+			return
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		now := time.Now()
+		if !host.IsGenerating(lane) {
+			if idle.IsZero() {
+				idle = now
+			}
+			if now.Sub(idle) >= roomLaneSettle {
+				o.mu.Lock()
+				delete(o.laneLeft, lane)
+				o.mu.Unlock()
+				return
+			}
+			continue
+		}
+		idle = time.Time{}
+		if !now.Before(deadline) {
+			return
+		}
+		if !now.Before(ask) {
+			stdlog.Printf("[Room] lane %s: another turn is still in it, stopping it", lane)
+			host.StopGeneration(lane)
+			ask = time.Now().Add(roomLaneStopAgain)
+		}
 	}
 }
 
@@ -1222,6 +1380,7 @@ func (o *Orchestrator) observeLane(threadID, typ string, data *jsonx.Object) boo
 	if ch != nil {
 		delete(o.laneWaits, threadID)
 	}
+	delete(o.laneLeft, threadID)
 	_, isLane := o.laneOwners[threadID]
 	o.mu.Unlock()
 	if ch != nil {
@@ -1268,13 +1427,27 @@ func turnCost(ctx context.Context, host RoomHost, data *jsonx.Object) float64 {
 
 // laneFailed handles a failed bot turn. A rate limit backs off quietly and
 // keeps the unread for the next try; an error only the owner can fix posts
-// one short notice per backoff; anything else is logged.
-func (o *Orchestrator) laneFailed(ctx context.Context, host RoomHost, r *roomRunner, room *BotRoomSummary, bot *BotProfile, msg string, prevSeen int64) {
+// one short notice per backoff; a turn that never got into the lane is tried
+// again, in a new lane when the old one stays busy; anything else is logged.
+func (o *Orchestrator) laneFailed(ctx context.Context, host RoomHost, r *roomRunner, room *BotRoomSummary, bot *BotProfile, out laneOutcome, prevSeen int64) {
+	msg := out.err
 	class := roomErrorClass(msg)
+	if out.busy || (out.unsent && class == "") {
+		class = "unsent"
+	}
 	o.mu.Lock()
 	r.seen = prevSeen
 	notice := false
+	tries, stuck := 0, ""
 	switch class {
+	case "unsent":
+		r.unsent++
+		tries = r.unsent
+		if out.busy && tries >= roomLaneReplaceAt {
+			stuck, r.lane, r.fresh = r.lane, "", true
+			delete(o.laneOwners, stuck)
+			delete(o.laneLeft, stuck)
+		}
 	case "rate":
 		r.cooldown = time.Now().Add(roomRateLimitBackoff)
 		r.pending = false
@@ -1288,6 +1461,18 @@ func (o *Orchestrator) laneFailed(ctx context.Context, host RoomHost, r *roomRun
 	}
 	o.mu.Unlock()
 	switch class {
+	case "unsent":
+		if stuck != "" {
+			stdlog.Printf("[Room] %s in %s: lane %s stays busy, starting a new one", bot.Slug, room.ThreadID, stuck)
+			host.DeleteThread(context.WithoutCancel(ctx), stuck)
+		}
+		if tries > roomLaneRetryMax {
+			stdlog.Printf("[Room] %s in %s: turn not started, waiting for the next message: %s", bot.Slug, room.ThreadID, firstLine(msg))
+			return
+		}
+		wait := min(roomLaneRetry<<(tries-1), roomLaneRetryCap)
+		stdlog.Printf("[Room] %s in %s: turn not started, trying again in %s: %s", bot.Slug, room.ThreadID, wait, firstLine(msg))
+		o.wakeRunnerAt(r, wait)
 	case "rate":
 		o.pacer.onRateLimited()
 		stdlog.Printf("[Room] %s in %s: rate limited, backing off %s (pacer %s): %s", bot.Slug, room.ThreadID, roomRateLimitBackoff, o.pacer.spacing(), firstLine(msg))
@@ -1913,6 +2098,16 @@ var errRoomNotReady = errors.New("room orchestrator is not ready")
 // Stop); the room stays open and the next message wakes them again.
 func (o *Orchestrator) StopRoom(roomThreadID string) int {
 	n := o.cancelRoomLanes(roomThreadID)
+	o.mu.Lock()
+	if st := o.rooms[roomThreadID]; st != nil {
+		for _, r := range st.runners {
+			if r.retry != nil { // a wake put off is stopped too
+				r.retry.Stop()
+				r.retry = nil
+			}
+		}
+	}
+	o.mu.Unlock()
 	o.syncRoomGenerating(roomThreadID)
 	if n > 0 {
 		o.emitRoomChanged(context.Background(), roomThreadID)

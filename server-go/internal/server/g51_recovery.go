@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/botlane"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/recovery"
 	"github.com/yetone/alma/server-go/internal/startup"
@@ -170,7 +171,9 @@ func recoveryThreads(ctx context.Context, db *sql.DB, resets []startup.Reset, no
 	for i := range resets {
 		handed[resets[i].ID] = &resets[i]
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, title, model, updated_at FROM chat_threads WHERE prompt_app_id IS NULL
+	// A room lane is not resumed on its own: its answer would stay in the
+	// hidden thread. resumeRoomLanes wakes the member in its room instead.
+	rows, err := db.QueryContext(ctx, `SELECT id, title, model, updated_at FROM chat_threads WHERE prompt_app_id IS NULL AND `+botlane.NotLane("")+`
 		ORDER BY is_favorited DESC, is_favorite_pinned DESC, favorite_pinned_order DESC, updated_at DESC`)
 	if err != nil {
 		return nil, err

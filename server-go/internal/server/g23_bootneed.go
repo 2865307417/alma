@@ -50,6 +50,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/botlane"
 	"github.com/yetone/alma/server-go/internal/herdr"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/mcpclient"
@@ -120,7 +121,7 @@ const interruptedToolWindow = 30 * time.Minute
 // interruptedToolNeed (C2): a listed thread written within the window
 // whose last message is an assistant's with an interrupted tool call.
 func interruptedToolNeed(ctx context.Context, db *sql.DB, now time.Time) string {
-	rows, err := db.QueryContext(ctx, `SELECT id, updated_at FROM chat_threads WHERE prompt_app_id IS NULL`)
+	rows, err := db.QueryContext(ctx, `SELECT id, updated_at FROM chat_threads WHERE prompt_app_id IS NULL AND `+botlane.NotLane(""))
 	if err != nil {
 		return "interrupted tool calls unreadable"
 	}

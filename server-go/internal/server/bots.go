@@ -982,7 +982,7 @@ func (h *serverBotHost) IsGenerating(threadID string) bool {
 
 func (h *serverBotHost) StopGeneration(threadID string) {
 	if h.s.Threads != nil {
-		h.s.Threads.StopIdle(threadID)
+		h.s.Threads.Stop(threadID)
 	}
 }
 

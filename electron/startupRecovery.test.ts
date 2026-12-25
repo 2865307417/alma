@@ -43,6 +43,15 @@ describe('shouldResumeAfterRestart', () => {
         expect(shouldResumeAfterRestart({ wasGenerating: false, updatedAtMs: now - 40 * min, nowMs: now, lastMessage })).toBe(false);
     });
 
+    it("leaves a bot room's lane to the room, however it was cut off", () => {
+        for (const lastMessage of [{ role: 'user', parts: [] }, { role: 'assistant', parts: [cutTool] }]) {
+            for (const wasGenerating of [true, false]) {
+                const args = { wasGenerating, updatedAtMs: now - min, nowMs: now, lastMessage };
+                expect(shouldResumeAfterRestart({ ...args, botLane: true })).toBe(false);
+            }
+        }
+    });
+
     it('leaves finished turns and long-dead generations alone', () => {
         const finished = { role: 'assistant', parts: [doneTool, { type: 'text', text: 'Done.' }] };
         expect(shouldResumeAfterRestart({ wasGenerating: false, updatedAtMs: now - min, nowMs: now, lastMessage: finished })).toBe(false);

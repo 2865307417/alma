@@ -326,6 +326,14 @@ type fakeHost struct {
 	turnFn    func(opts StartBotTurnOpts, stop <-chan struct{}) (text, errText string)
 	laneStopN int
 	notified  []string
+	// stopFn, when set, decides whether a stop of a lane's turn is carried
+	// out (n: how many stops that lane has had, this one included).
+	stopFn   func(lane string, n int) bool
+	laneAsks map[string]int
+	// startErr fails a lane's turn before it starts.
+	startErr func(lane string) error
+	// unstored: a turn's message is not in the lane yet when it is stopped.
+	unstored bool
 
 	// Every broadcast, under its own lock: the orchestrator may broadcast
 	// while a test holds mu.
@@ -404,14 +412,27 @@ func (f *fakeHost) DeleteThread(_ context.Context, id string) {
 }
 func (f *fakeHost) ThreadModel(_ context.Context, _ string) string { return "p:m" }
 func (f *fakeHost) DefaultModel(_ context.Context) string          { return "p:m" }
-func (f *fakeHost) IsGenerating(_ string) bool {
+func (f *fakeHost) IsGenerating(threadID string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if _, lane := f.lanes[threadID]; lane {
+		return f.laneStops[threadID] != nil
+	}
 	return f.generating
 }
 func (f *fakeHost) StopGeneration(threadID string) {
 	f.mu.Lock()
 	stop, lane := f.laneStops[threadID]
+	if lane && f.stopFn != nil {
+		if f.laneAsks == nil {
+			f.laneAsks = map[string]int{}
+		}
+		f.laneAsks[threadID]++
+		if !f.stopFn(threadID, f.laneAsks[threadID]) {
+			f.mu.Unlock()
+			return // the turn runs on, as Node's did when the stop never got there
+		}
+	}
 	if lane {
 		delete(f.laneStops, threadID)
 		close(stop)
@@ -430,6 +451,12 @@ func (f *fakeHost) StopGeneration(threadID string) {
 func (f *fakeHost) StartBotTurn(_ context.Context, opts StartBotTurnOpts) error {
 	f.mu.Lock()
 	_, lane := f.lanes[opts.ThreadID]
+	if lane && f.startErr != nil {
+		if err := f.startErr(opts.ThreadID); err != nil {
+			f.mu.Unlock()
+			return err
+		}
+	}
 	if lane {
 		if _, busy := f.laneStops[opts.ThreadID]; busy {
 			f.mu.Unlock()
@@ -442,7 +469,9 @@ func (f *fakeHost) StartBotTurn(_ context.Context, opts StartBotTurnOpts) error 
 			f.laneTexts = map[string][]string{}
 		}
 		f.laneStops[opts.ThreadID] = make(chan struct{})
-		f.laneTexts[opts.ThreadID] = append(f.laneTexts[opts.ThreadID], opts.UserText)
+		if !f.unstored {
+			f.laneTexts[opts.ThreadID] = append(f.laneTexts[opts.ThreadID], opts.UserText)
+		}
 	}
 	f.startedTurns = append(f.startedTurns, opts)
 	fn := f.turnFn
@@ -538,7 +567,11 @@ func (f *fakeHost) CreateRoomLane(_ context.Context, room, botID, _, _ string) (
 	return id, nil
 }
 
-func (f *fakeHost) ThreadMessageCount(_ context.Context, _ string) int { return 0 }
+func (f *fakeHost) ThreadMessageCount(_ context.Context, threadID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.laneTexts[threadID])
+}
 
 func (f *fakeHost) NotifyRoomReply(_ context.Context, _, messageID string) {
 	f.mu.Lock()

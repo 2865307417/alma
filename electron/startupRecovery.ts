@@ -33,13 +33,18 @@ export function hasInterruptedToolCall(parts: Part[] | undefined): boolean {
 }
 
 export function shouldResumeAfterRestart(args: {
+    /**
+     * The thread is a bot room's lane (bot-lane.ts). Its answer would stay in
+     * the hidden thread, so the room resumes it (server-go roomlane_resume.go).
+     */
+    botLane?: boolean;
     wasGenerating: boolean;
     updatedAtMs: number;
     nowMs: number;
     lastMessage: { role?: string; parts?: Part[] } | null | undefined;
 }): boolean {
     const { wasGenerating, updatedAtMs, nowMs, lastMessage } = args;
-    if (!lastMessage) return false;
+    if (args.botLane || !lastMessage) return false;
     const age = nowMs - updatedAtMs;
     if (wasGenerating && age <= STUCK_GENERATION_WINDOW_MS && (lastMessage.role === 'assistant' || lastMessage.role === 'user')) return true;
     if (age > INTERRUPTED_TOOL_WINDOW_MS) return false;

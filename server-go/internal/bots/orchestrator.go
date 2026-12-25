@@ -196,6 +196,7 @@ type Orchestrator struct {
 	rooms      map[string]*roomLaneState
 	laneOwners map[string]*roomRunner   // lane thread → its runner
 	laneWaits  map[string]chan laneDone // lane thread → the run waiting for its turn to end
+	laneLeft   map[string]bool          // lanes a stopped turn had not left in time
 	bigSem     roomSem
 	triageSem  roomSem
 	pacer      *adaptivePacer
