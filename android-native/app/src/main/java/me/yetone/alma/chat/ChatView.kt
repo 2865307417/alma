@@ -22,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.drawBehind
 import me.yetone.alma.personal.isPostedWhole
 import androidx.compose.foundation.lazy.LazyListState
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -510,7 +512,9 @@ fun ChatView(
     val itemCount = if (itemOf.isEmpty()) 0 else itemOf.last() + (longRows.last()?.size ?: 1)
     val lastUserIdx = messages.indexOfLast { it.role == MessageRole.User }.let { if (it < 0) -1 else itemOf[it] }
     val hasPatTail = !pats?.tail.isNullOrEmpty()
-    val hasLiveStep = personalChat && personalTailStep(messages, model.isGenerating) != null
+    val liveStep = if (personalChat) personalTailStep(messages, model.isGenerating) else null
+    val hasLiveStep = liveStep != null
+    val liveStepCloses = hasLiveStep && messages.lastOrNull()?.let { m -> remember(m) { personalShowsNothing(m) } } == true
     // Compacting says so here, where the reply will come. A send's compaction
     // runs before its turn counts as generating (Discord: ɴᴇᴋᴏ).
     val compacting = model.compaction == ThreadModel.Compaction.Running
@@ -808,6 +812,18 @@ fun ChatView(
         if (gliding) memo.pinAgain = true
         follow && !memo.dragging && !gliding
     }, ::pinIndex) { stepPin.tick = model.streamTick }
+    // Her dots, the step she is on and the bubble after them differ in
+    // height: the end is held in the frame that changes them.
+    if (personalChat) {
+        val foot = liveStep?.let { if (it.kind == PartKind.Reasoning) "dots" else "step" }
+        val seen = remember(model) { arrayOf(foot) }
+        SideEffect {
+            if (seen[0] != foot) {
+                seen[0] = foot
+                if (follow && !memo.dragging && memo.pinJob?.isActive != true && !listState.isScrollInProgress) listState.requestScrollToItem(pinIndex())
+            }
+        }
+    }
 
     // Re-runs the landing once the page has a loaded conversation.
     val landingKey = "${app.landOnAnswerThreadId == model.threadId}-${model.loaded}-${messages.isEmpty()}"
@@ -1148,7 +1164,7 @@ fun ChatView(
                 if (hasFooter) {
                     item(FOOTER_KEY) {
                         Column(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().then(if (liveStepCloses) Modifier.closesUp(Theme.Spacing.messageGap) else Modifier),
                             verticalArrangement = Arrangement.spacedBy(Theme.Spacing.messageGap),
                         ) {
                             // A pat with no message after it yet.
@@ -1913,6 +1929,13 @@ internal fun PinOnStep(state: LazyListState, enabled: () -> Boolean, index: () -
         }
         onDispose { stop() }
     }
+}
+
+/** Takes back the [gap] the list left above it for a row with nothing in it. */
+private fun Modifier.closesUp(gap: Dp): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val up = gap.roundToPx()
+    layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
 }
 
 /** The last tick [PinOnStep] already followed. */

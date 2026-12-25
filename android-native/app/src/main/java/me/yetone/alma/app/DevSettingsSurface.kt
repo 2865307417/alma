@@ -2,10 +2,17 @@
 // (ALMA_DEV_SCREEN=settings; =toolmodel and =translationmodel open the page a
 // background model is picked on). ALMA_DEV_MODELS=agents: only agents, which
 // can't run one; =many: a provider with a few hundred models.
+// ALMA_DEV_SHEET=window: the sheet as a window of its own, as over another
+// window or with a hardware keyboard.
 package me.yetone.alma.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
 import me.yetone.alma.networking.Backend
 import me.yetone.alma.networking.BackendSocket
 import me.yetone.alma.networking.HttpResponse
@@ -21,7 +28,13 @@ internal fun DevSettingsSurface(app: AppModel) {
         app.devUseBackend(computer)
         me.yetone.alma.chat.LiveTranslator.attach(computer)
     }
-    me.yetone.alma.settings.SettingsView(app) {}
+    // Once the page has the focus, as when a person opens it: before that
+    // every sheet is a window of its own (PageLayers).
+    var opened by remember { mutableStateOf(DevFlags.env("ALMA_DEV_SHEET") == "window") }
+    var closed by remember { mutableStateOf(false) }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (focused) opened = true }
+    if (opened && !closed) me.yetone.alma.settings.SettingsView(app) { closed = true }
 }
 
 /** Keeps the settings as the computer does: a PUT is merged in, group by

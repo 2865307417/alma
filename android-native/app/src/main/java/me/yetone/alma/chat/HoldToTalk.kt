@@ -429,7 +429,7 @@ fun HoldToTalkPanel(
         val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
         val topInset = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
 
-        BoxWithConstraints(
+        me.yetone.alma.design.AtTextSize { BoxWithConstraints(
             Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("holdToTalkPanel")
                 .onGloballyPositioned { panelBottom = place(it).bottom },
             contentAlignment = Alignment.BottomCenter,
@@ -534,7 +534,7 @@ fun HoldToTalkPanel(
                     }
                 }
             }
-        }
+        } }
     }
 }
 

@@ -164,9 +164,11 @@ fun FileViewerHost() {
     ) {
         me.yetone.alma.design.FullRateWindow()
         BackHandler { FileViewer.close() }
-        when (shown) {
-            is FileViewer.Video -> VideoPage(shown)
-            else -> ReaderPage(shown)
+        me.yetone.alma.design.AtTextSize {
+            when (shown) {
+                is FileViewer.Video -> VideoPage(shown)
+                else -> ReaderPage(shown)
+            }
         }
     }
 }

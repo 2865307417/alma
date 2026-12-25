@@ -224,7 +224,7 @@ fun PhraseSendButton(
                     offset = IntOffset(0, -lift),
                     properties = PopupProperties(focusable = false, clippingEnabled = false),
                 ) {
-                    PhraseArc(shown, selected, open)
+                    me.yetone.alma.design.AtTextSize { PhraseArc(shown, selected, open) }
                 }
             }
         }

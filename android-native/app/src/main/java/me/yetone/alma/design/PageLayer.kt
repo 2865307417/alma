@@ -105,7 +105,7 @@ internal class PageLayerView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    @Composable override fun Content() = body()
+    @Composable override fun Content() = AtTextSize { body() }
 
     fun arrive() {
         host.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

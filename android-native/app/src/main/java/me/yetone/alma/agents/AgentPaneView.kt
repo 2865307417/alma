@@ -281,12 +281,27 @@ fun AgentPaneView(paneID: String) {
         SidebarBackButton()
     }
 
-    Box(Modifier.fillMaxSize().background(Theme.Surface.background)) {
+    // herdr forgets the session for a moment while a restart has the
+    // agent quit; stay on the chat through it.
+    val restarting = pane != null && agents?.restarts?.get(pane.id)?.running == true
+    val current = mode ?: if (pane?.opensInChat != false || restarting) AgentPaneMode.Chat else AgentPaneMode.Screen
+    // The terminal's own colour runs on under the title bar.
+    val screen = screenColors()
+    val onScreen = agents != null && pane != null && current == AgentPaneMode.Screen
+    val ground by androidx.compose.animation.animateColorAsState(
+        if (onScreen) screen.background else Theme.Surface.background, Motion.snappy(), label = "pane-ground",
+    )
+    // Its clock reads on that colour, not on the page's. Beside the list on a
+    // wide screen the bar lies over both, and stays the page's.
+    val window = androidx.activity.compose.LocalActivity.current?.window
+    val screenBars = onScreen && me.yetone.alma.design.LocalLayerActive.current && LocalConfiguration.current.screenWidthDp < 600
+    if (screenBars && window != null) androidx.compose.runtime.DisposableEffect(window, screen.scheme) {
+        me.yetone.alma.design.PageBars.ground(window, screen.scheme?.isDark)
+        onDispose { me.yetone.alma.design.PageBars.ground(window, null) }
+    }
+
+    Box(Modifier.fillMaxSize().background(ground)) {
         if (agents != null && pane != null) {
-            // herdr forgets the session for a moment while a restart has the
-            // agent quit; stay on the chat through it.
-            val restarting = agents.restarts[pane.id]?.running == true
-            val current = mode ?: if (pane.opensInChat || restarting) AgentPaneMode.Chat else AgentPaneMode.Screen
             CompositionLocalProvider(LocalLightbox provides lightbox) {
                 // `.transition(.blurReplace)`
                 AnimatedContent(
@@ -417,7 +432,7 @@ fun AgentPaneView(paneID: String) {
                     }
                 },
                 leading = back,
-                scrollEdge = Theme.Surface.background,
+                scrollEdge = ground,
                 trailing = {
                     if (current == AgentPaneMode.Screen) AgentScreenWidthMenu(feed)
                     // Amp's apps: everything that opens beside the chat,

@@ -6,6 +6,9 @@
 package me.yetone.alma.chat
 
 import me.yetone.alma.personal.LocalPersonalChat
+import me.yetone.alma.personal.typingDotsLeave
+import me.yetone.alma.markdown.paragraphStyle
+import androidx.compose.ui.platform.LocalDensity
 import me.yetone.alma.personal.PersonalBubble
 import me.yetone.alma.personal.PersonalRoutineCard
 import me.yetone.alma.personal.PersonalRoutineReply
@@ -1567,10 +1570,19 @@ private fun PersonalBody(
                 if (appear.value < 1f) Haptics.impact(TextPace.LANDED)
                 appear.animateTo(1f, Motion.snappy())
             }
+            val still = me.yetone.alma.design.LocalReduceMotion.current
+            // Her words take over the dots' bubble, which stands where they
+            // land: the glass is there from the first frame and only the
+            // dots and the letters change places. Coming up from nothing
+            // after the dots had gone, it blinked (Discord: fan).
+            val says = g is Group.Text || g is Group.Completion
+            // The speaker comes once the words are all there: beside words
+            // still being written it slid along with every one of them.
+            var written by remember { mutableStateOf(appear.value >= 1f) }
             Box(
                 (if (g.id == answer) Modifier.answerAnchor(message.id) else Modifier).graphicsLayer {
-                    val k = 0.94f + 0.06f * appear.value
-                    scaleX = k; scaleY = k; alpha = appear.value
+                    val k = if (still) 1f else 0.94f + 0.06f * appear.value
+                    scaleX = k; scaleY = k; alpha = if (says) 1f else appear.value
                     transformOrigin = TransformOrigin(0f, 1f)
                 },
             ) {
@@ -1589,14 +1601,18 @@ private fun PersonalBody(
                         onReply = { if (words != null) thread?.beginReply(message, words) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        PersonalBubble(fill = g.id == lastText) {
+                        // Its first line's room is there before the first letter is:
+                        // a frame later, the bubble grew under the reader.
+                        val line = if (says) Modifier.heightIn(min = with(LocalDensity.current) { paragraphStyle.lineHeight.toDp() } - 3.dp) else Modifier
+                        PersonalBubble(fill = g.id == lastText, modifier = Modifier.typingDotsLeave { appear.value }) {
                             if (g.id == speakerAt && spoken != null) {
+                                val speaker by animateFloatAsState(if (written) 1f else 0f, tween(200, easing = Motion.enter), label = "speaker")
                                 Box(Modifier.widthIn(min = 64.dp)) {
-                                    Box(Modifier.padding(bottom = 18.dp)) { GroupView(message, g, streaming, isLast = false) }
-                                    SpeakButton(message.id, spoken, Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 6.dp))
+                                    Box(Modifier.padding(bottom = 18.dp).then(line)) { GroupView(message, g, streaming, isLast = false) { written = true } }
+                                    SpeakButton(message.id, spoken, Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 6.dp).graphicsLayer { alpha = speaker })
                                 }
                             } else {
-                                GroupView(message, g, streaming, isLast = false)
+                                Box(line) { GroupView(message, g, streaming, isLast = false) { written = true } }
                             }
                         }
                     }
@@ -1628,6 +1644,14 @@ fun PersonalLiveStepRow(messages: List<ChatMessage>, generating: Boolean, modifi
         ActivityLiveStep(step, modifier.padding(start = 4.dp, end = 40.dp).graphicsLayer { alpha = appear.value })
     }
 }
+
+/**
+ * Whether her reply being written has no bubble yet. Its row is there with
+ * nothing in it, and the list puts its gap on both sides of it: the dots
+ * then stood a gap too low, and the bubble came above where they had been.
+ */
+internal fun personalShowsNothing(message: ChatMessage): Boolean =
+    message.role == MessageRole.Assistant && message.metadata.voice == null && sent(groupedParts(message, null), streaming = true).isEmpty()
 
 /** "Thinking", for a turn with nothing of its own to show yet. */
 internal val personalThinkingStep = Part(index = -1, kind = PartKind.Reasoning, state = "streaming")
@@ -1676,6 +1700,8 @@ private fun GroupView(
     streaming: Boolean,
     isLast: Boolean,
     fold: TurnFoldState? = null,
+    /** Told once the words are all on screen (PacedText.kt). */
+    onWritten: (() -> Unit)? = null,
 ) {
     when (group) {
         is Group.Text -> {
@@ -1689,6 +1715,7 @@ private fun GroupView(
                 val reply = if (LocalPersonalChat.current) null else message.id
                 val clock = remember { WritingClock() }
                 val paced = if (inRows(text)) text else rememberPacedText("${message.id}/${group.id}", text, live, reply = reply, watchedIn = message.id, clock = clock, onStep = LocalThread.current?.let { t -> { more: Boolean -> t.noteReveal(more) } })
+                if (onWritten != null && paced.length >= text.length) LaunchedEffect(Unit) { onWritten() }
                 androidx.compose.runtime.CompositionLocalProvider(LocalLiveTranslatable provides true, LocalWritingClock provides clock.during(live || paced.length < text.length)) {
                     Box(Modifier.notesTextPress(text)) { MarkdownText(paced, live || paced.length < text.length) }
                 }
@@ -1729,6 +1756,7 @@ private fun GroupView(
                 val live = streaming && group.p.state == "input-streaming"
                 val clock = remember { WritingClock() }
                 val paced = if (inRows(text)) text else rememberPacedText("${message.id}/${group.id}", text, live, watchedIn = message.id, clock = clock)
+                if (onWritten != null && paced.length >= text.length) LaunchedEffect(Unit) { onWritten() }
                 androidx.compose.runtime.CompositionLocalProvider(LocalWritingClock provides clock.during(live || paced.length < text.length)) {
                     Box(Modifier.notesTextPress(text)) { MarkdownText(paced, live || paced.length < text.length) }
                 }

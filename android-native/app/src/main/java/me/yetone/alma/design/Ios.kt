@@ -93,6 +93,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -374,7 +375,7 @@ private fun AskOver(dim: Float, onDismiss: () -> Unit, window: Boolean = false, 
     if (host == null) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             DialogDim(dim)
-            card()
+            AtTextSize(card)
         }
         return
     }
@@ -924,7 +925,7 @@ fun IosMenu(
                     if (inMenuMargin(p.x, p.y, size.width, size.height, bleedPx)) dismiss()
                 }
             }.padding(bleed),
-        ) { panel() }
+        ) { AtTextSize(panel) }
     }
 }
 
@@ -1210,7 +1211,7 @@ fun IosContextMenu(
     ) {
         DialogDim(0f)
         DialogBarGlyphs(LocalDark.current)
-        menu()
+        AtTextSize(menu)
     }
 }
 
@@ -1314,7 +1315,10 @@ fun IosSheet(
     val view = androidx.compose.ui.platform.LocalView.current
     val host = remember(view) { if (view.hasWindowFocus()) PageLayers.host(view) else null }
     if (host != null) PageSheet(host, state, onDismiss, background, floatingFill, mediumHeight, medium, twoDetent, grabber, nested, stackDim, content)
-    else WindowSheet(state, onDismiss, background, floatingFill, mediumHeight, medium, twoDetent, grabber, nested, stackDim, content)
+    // At the phone's own size outside: Material makes the window anew for a new density.
+    else CompositionLocalProvider(LocalDensity provides phoneDensity()) {
+        WindowSheet(state, onDismiss, background, floatingFill, mediumHeight, medium, twoDetent, grabber, nested, stackDim, content)
+    }
 }
 
 /** Measured on iOS 26: white dims to ~204 (20%); #282C34 to (21,23,27), ~48%. */
@@ -1343,7 +1347,7 @@ internal fun SheetInside(grabber: Boolean, medium: Boolean, floating: Boolean, f
         // On the floating glass card, inset-grouped rows are a grey film
         // rather than white cells: measured (207–217) light, (50,51,53) dark.
         LocalSectionFill provides if (floating) (if (dark) Color(0xFF323335) else Color(0xFFD6D6D6)) else LocalSectionFill.current,
-        content = content,
+        content = { AtTextSize(content) },
     )
 }
 
@@ -1358,6 +1362,7 @@ private fun WindowSheet(
 ) {
     val state = rememberModalBottomSheetState(held.skipPartial) { it != SheetValue.Hidden || held.mayClose() }
     held.window = state
+    val scope = rememberCoroutineScope()
     val window = LocalWindowInfo.current.containerSize
     // A [.medium, .large] sheet floats the same way while it rests at
     // medium, and docks edge to edge once pulled up to large. M3 lays such a
@@ -1415,8 +1420,16 @@ private fun WindowSheet(
         tonalElevation = 0.dp,
         dragHandle = if (grabber && !twoDetent) ({ SheetGrabber() }) else null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        // Asked for by itself, below: from Android 13 on Material's own is ahead
+        // of every handler in the sheet, and Back on a page pushed in Settings
+        // closed Settings (postmortem 495).
+        properties = androidx.compose.material3.ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
         val column = this
+        BackHandler {
+            if (twoDetent && state.currentValue == SheetValue.Expanded) scope.launch { state.partialExpand() }
+            else if (held.mayClose()) scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismiss() }
+        }
         DialogBarGlyphs(dark)
         KeyboardAsLeft()
         SheetInside(grabber, medium, floating, floatingFill, background) {
@@ -1523,7 +1536,7 @@ fun FullScreenCover(visible: Boolean, onDismiss: () -> Unit, darkTop: Boolean = 
         DialogBarGlyphs(dark || darkTop, dark || darkBottom)
         KeyboardAsLeft()
         // Its own window, like a sheet: no blurring of the page underneath.
-        CompositionLocalProvider(LocalHaze provides null) { Box(Modifier.fillMaxSize()) { content() } }
+        CompositionLocalProvider(LocalHaze provides null) { AtTextSize { Box(Modifier.fillMaxSize()) { content() } } }
     }
 }
 

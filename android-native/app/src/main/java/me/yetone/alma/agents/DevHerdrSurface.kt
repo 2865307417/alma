@@ -207,6 +207,11 @@ internal object DevHerdrFixture {
             if (path.startsWith("/api/herdr/recap") && DevFlags.env("ALMA_DEV_HERDR_RAIL") == "1" && DevFlags.env("ALMA_DEV_HERDR_RECAP") == "1") {
                 return HttpResponse(200, mapOf("content-type" to "application/json"), recapAnswer().encoded())
             }
+            // A pane's terminal, in the colours a program prints.
+            if (path == "/api/herdr/rpc" && body?.decodeToString()?.contains("pane.read") == true) {
+                return HttpResponse(200, mapOf("content-type" to "application/json"),
+                    JsonValue.of("result" to JsonValue.of("read" to JsonValue.of("text" to colorScreen()))).encoded())
+            }
             if (path.startsWith("/api/legion/op") && path.contains("p3") && DevFlags.env("ALMA_DEV_LEGION") != null) {
                 return HttpResponse(200, mapOf("content-type" to "application/json"), me.yetone.alma.legion.DevLegion.json.toByteArray())
             }
@@ -216,6 +221,19 @@ internal object DevHerdrFixture {
             throw RelayError.NotConnected()
         override suspend fun socket(path: String): BackendSocket = throw RelayError.NotConnected()
         override suspend fun shutdown() {}
+    }
+
+    /** The 16 colours, then a few lines as a shell prints them. */
+    private fun colorScreen(): String {
+        val e = "\u001b["
+        val names = listOf("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
+        return buildString {
+            names.forEachIndexed { i, n ->
+                append("${e}3${i}m${n.padEnd(9)}${e}0m${e}9${i}m${n.padEnd(9)}${e}0m${e}4${i}m   ${e}10${i}m   ${e}0m\n")
+            }
+            append("\n${e}1;32m~/alma${e}0m ${e}34mmain${e}0m ❯ git status\nChanges not staged for commit:\n")
+            append("  ${e}31mmodified:   app/Main.kt${e}0m\n  ${e}2muse git add to stage${e}0m\n${e}7m inverse ${e}0m plain ${e}4munderlined${e}0m\n")
+        }
     }
 
     fun recapAnswer(): JsonValue = JsonValue.of(

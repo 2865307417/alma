@@ -80,14 +80,18 @@ internal object PageBars {
     class Cover(val darkTop: Boolean, val darkBottom: Boolean)
 
     private var dark = false
+    /** What a page that isn't the app's own colour put under the bars. */
+    private var ground: Boolean? = null
     private val covers = ArrayList<Cover>()
 
     fun page(window: Window, dark: Boolean) { this.dark = dark; apply(window) }
+    fun ground(window: Window, dark: Boolean?) { ground = dark; apply(window) }
     fun over(window: Window, c: Cover) { covers += c; apply(window) }
     fun off(window: Window, c: Cover) { covers -= c; apply(window) }
 
     private fun apply(window: Window) = WindowCompat.getInsetsController(window, window.decorView).run {
         val top = covers.lastOrNull()
+        val dark = ground ?: dark
         isAppearanceLightStatusBars = !(dark || top?.darkTop == true)
         isAppearanceLightNavigationBars = !(dark || top?.darkBottom == true)
     }

@@ -196,17 +196,10 @@ class AlmaActivity : ComponentActivity() {
                     }
                 }
             }
-            // Settings → Appearance → Text Size, on top of the phone's own font size.
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val textScale = me.yetone.alma.design.TextSizePref.current.scale
-            val scaledDensity = remember(density, textScale) {
-                androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale)
-            }
             CompositionLocalProvider(
                 LocalDark provides dark, LocalReduceMotion provides reduce, me.yetone.alma.support.LocalFold provides fold,
                 androidx.compose.ui.platform.LocalUriHandler provides uris,
-                androidx.compose.ui.platform.LocalDensity provides scaledDensity,
-            ) {
+            ) { me.yetone.alma.design.AtTextSize {
                 me.yetone.alma.markdown.MarkdownAhead.KeepLook()
                 MaterialTheme(colorScheme = scheme, typography = typography) {
                     // A tap dims what was tapped, as on iOS, instead of
@@ -217,7 +210,7 @@ class AlmaActivity : ComponentActivity() {
                         else ProvideGlass { RootView(app) }
                     }
                 }
-            }
+            } }
         }
     }
 

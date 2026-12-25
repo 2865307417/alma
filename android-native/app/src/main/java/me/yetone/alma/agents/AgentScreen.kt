@@ -96,6 +96,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.yetone.alma.artifacts.TerminalFont
+import me.yetone.alma.artifacts.TerminalScheme
 import me.yetone.alma.design.*
 import me.yetone.alma.networking.Backend
 import me.yetone.alma.networking.BackendSocket
@@ -110,11 +111,25 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import me.yetone.alma.support.sharedStateOf
 
-/** The appearance colors ANSI black and white follow. */
-class AnsiColors(val primary: Color, val secondary: Color, val background: Color)
+/** The appearance colors ANSI black and white follow. [scheme], when given,
+ *  paints the 16 ANSI colours too. */
+class AnsiColors(val primary: Color, val secondary: Color, val background: Color, val scheme: TerminalScheme? = null)
 
 @Composable
 fun ansiColors() = AnsiColors(Theme.Text.primary, Theme.Text.secondary, Theme.Surface.background)
+
+/** The colour scheme chosen in Settings → Terminal, for an agent's screen as
+ *  for the Terminal tab. The screen read the app's own colours, so choosing a
+ *  scheme changed nothing on it (Discord: fan; postmortem 495). */
+@Composable
+fun screenColors(): AnsiColors {
+    val dark = me.yetone.alma.design.LocalDark.current
+    val tick = TerminalScheme.changed
+    return remember(dark, tick) {
+        val s = TerminalScheme.resolved(dark)
+        AnsiColors(s.foregroundColor, s.foregroundColor.copy(alpha = 0.6f), s.backgroundColor, s)
+    }
+}
 
 /** Turns terminal output with SGR escapes into styled text. Other escape
  *  sequences (cursor moves, OSC titles) are dropped. */
@@ -359,6 +374,7 @@ object ANSIText {
     )
 
     private fun basic(n: Int, bright: Boolean, colors: AnsiColors): Color {
+        colors.scheme?.let { return it.uiColor(it.ansi[n + if (bright) 8 else 0]) }
         // Black and white follow the appearance, so text stays readable in both.
         if (n == 7 && !bright) return colors.primary
         if (n == 0 && !bright) return colors.secondary
@@ -407,9 +423,16 @@ fun fittingRules(s: String, columns: Int): String = s.split("\n").joinToString("
     out
 }
 
+/** The chosen terminal font. Reads the tick too, so a screen already open
+ *  behind Settings takes the new one. */
+private fun screenFamily(): androidx.compose.ui.text.font.FontFamily {
+    @Suppress("UNUSED_VARIABLE") val tick = TerminalFont.changed
+    return TerminalFont.current.fontFamily
+}
+
 /** The terminal face chosen in Settings at `size`, so prompt icons and
  *  powerline glyphs from the Mac draw instead of boxing out. */
-fun terminalFace(size: Float): TextStyle = TextStyle(fontFamily = TerminalFont.current.fontFamily, fontSize = size.sp, letterSpacing = 0.sp)
+fun terminalFace(size: Float): TextStyle = TextStyle(fontFamily = screenFamily(), fontSize = size.sp, letterSpacing = 0.sp)
 
 /** Terminal output laid out at the phone's width: long lines wrap instead
  *  of scrolling sideways, and it reflows on rotation and pinch-to-zoom. The
@@ -418,7 +441,7 @@ fun terminalFace(size: Float): TextStyle = TextStyle(fontFamily = TerminalFont.c
 fun TerminalText(raw: String, fontSize: Float = 12f, modifier: Modifier = Modifier) {
     var width by remember { mutableStateOf(0) }
     val measurer = rememberTextMeasurer()
-    val family = TerminalFont.current.fontFamily
+    val family = screenFamily()
     val density = LocalDensity.current
     val columns = run {
         val cellPx = TerminalCells.cellEm(measurer, family) * with(density) { fontSize.sp.toPx() }
@@ -2209,10 +2232,10 @@ object AgentScreenPrefs {
 @Composable
 fun TerminalGrid(raw: String, fontSize: Float, columns: Int, selectable: Boolean = true) {
     val measurer = rememberTextMeasurer()
-    val family = TerminalFont.current.fontFamily
-    val colors = ansiColors()
+    val family = screenFamily()
+    val colors = screenColors()
     // Built once per frame and size, not on every recomposition of the page.
-    val lines = remember(raw, family, colors.primary, colors.secondary, colors.background) {
+    val lines = remember(raw, family, colors) {
         terminalLines(TerminalCells.aligned(raw, measurer, family, colors))
     }
     val cellDp = with(LocalDensity.current) { (TerminalCells.cellEm(measurer, family) * fontSize).sp.toDp() }
@@ -2225,11 +2248,11 @@ fun TerminalGrid(raw: String, fontSize: Float, columns: Int, selectable: Boolean
     // history was made and laid out again in that one frame — the screen
     // stalled, then flashed (X: @Orz_C).
     val grid = remember {
-        movableContentOf { ls: List<AnnotatedString>, style: TextStyle, min: Dp ->
+        movableContentOf { ls: List<AnnotatedString>, style: TextStyle, color: Color, min: Dp ->
             Column(Modifier.widthIn(min = min)) {
                 ls.forEachIndexed { i, line ->
                     key(i) {
-                        Text(line, style = style, color = Theme.Text.primary, softWrap = false, maxLines = 1)
+                        Text(line, style = style, color = color, softWrap = false, maxLines = 1)
                     }
                 }
             }
@@ -2237,17 +2260,14 @@ fun TerminalGrid(raw: String, fontSize: Float, columns: Int, selectable: Boolean
     }
     // While typing, a long press is the arrow keys' (AgentScreenView), not a selection's.
     if (selectable) {
-        val dark = me.yetone.alma.design.LocalDark.current
-        val selHex = remember(dark, me.yetone.alma.artifacts.TerminalScheme.changed) {
-            me.yetone.alma.artifacts.TerminalScheme.resolved(dark).selectionColors().first
-        }
+        val selHex = remember(colors) { colors.scheme!!.selectionColors().first }
         val selColor = Color(0xFF000000.toInt() or (selHex and 0xFFFFFF))
         CompositionLocalProvider(
             LocalTextSelectionColors provides TextSelectionColors(handleColor = selColor, backgroundColor = selColor.copy(alpha = 0.4f)),
         ) {
-            SelectionContainer { grid(lines, face, cellDp * columns) }
+            SelectionContainer { grid(lines, face, colors.primary, cellDp * columns) }
         }
-    } else grid(lines, face, cellDp * columns)
+    } else grid(lines, face, colors.primary, cellDp * columns)
 }
 
 /** Splits styled text at its line breaks; an empty line keeps a space so
@@ -2805,7 +2825,7 @@ fun AgentScreenView(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val family = TerminalFont.current.fontFamily
+    val family = screenFamily()
     val cellEm = TerminalCells.cellEm(measurer, family)
     val insetPx = with(density) { inset.toPx() }
     val spPx = with(density) { 1.sp.toPx() }
@@ -3013,7 +3033,7 @@ fun AgentScreenView(
         showKeyboard()
     }
 
-    Column(modifier.fillMaxSize().background(Theme.Surface.background)) {
+    Column(modifier.fillMaxSize().background(screenColors().background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val vScroll = rememberScrollState()
             val hScroll = rememberScrollState()
