@@ -296,6 +296,7 @@ func TestGoalBoardDAGAndCycleDetection(t *testing.T) {
 
 type fakeHost struct {
 	mu           sync.Mutex
+	threadErr    error // what RenameThread and DeleteThread fail with
 	db           *sql.DB
 	startedTurns []StartBotTurnOpts
 	posted       []postedMsg
@@ -404,11 +405,15 @@ func (f *fakeHost) CreateRoomThread(ctx context.Context, title, _, _ string) (st
 	return id, err
 }
 
-func (f *fakeHost) RenameThread(_ context.Context, _, _ string) {}
-func (f *fakeHost) DeleteThread(_ context.Context, id string) {
+func (f *fakeHost) RenameThread(_ context.Context, _, _ string) error { return f.threadErr }
+func (f *fakeHost) DeleteThread(_ context.Context, id string) error {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.threadErr != nil {
+		return f.threadErr
+	}
 	delete(f.lanes, id)
-	f.mu.Unlock()
+	return nil
 }
 func (f *fakeHost) ThreadModel(_ context.Context, _ string) string { return "p:m" }
 func (f *fakeHost) DefaultModel(_ context.Context) string          { return "p:m" }

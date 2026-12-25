@@ -757,7 +757,15 @@ func (o *Orchestrator) dropRoomLanes(ctx context.Context, roomID, botID string) 
 		}
 	}
 	for _, lane := range lanes {
-		host.DeleteThread(ctx, lane)
+		o.dropLane(ctx, host, lane)
+	}
+}
+
+// dropLane deletes a lane's thread. A lane left behind only wastes room
+// (it stays hidden, and a new one is made), so a failure is logged.
+func (o *Orchestrator) dropLane(ctx context.Context, host RoomHost, lane string) {
+	if err := host.DeleteThread(ctx, lane); err != nil {
+		stdlog.Printf("[Room] lane %s not deleted: %v", lane, err)
 	}
 }
 
@@ -1184,7 +1192,7 @@ func (o *Orchestrator) ensureLane(ctx context.Context, host RoomHost, r *roomRun
 		o.mu.Lock()
 		delete(o.laneOwners, lane)
 		o.mu.Unlock()
-		host.DeleteThread(ctx, lane)
+		o.dropLane(ctx, host, lane)
 		lane = ""
 	}
 	if lane == "" {
@@ -1464,7 +1472,7 @@ func (o *Orchestrator) laneFailed(ctx context.Context, host RoomHost, r *roomRun
 	case "unsent":
 		if stuck != "" {
 			stdlog.Printf("[Room] %s in %s: lane %s stays busy, starting a new one", bot.Slug, room.ThreadID, stuck)
-			host.DeleteThread(context.WithoutCancel(ctx), stuck)
+			o.dropLane(context.WithoutCancel(ctx), host, stuck)
 		}
 		if tries > roomLaneRetryMax {
 			stdlog.Printf("[Room] %s in %s: turn not started, waiting for the next message: %s", bot.Slug, room.ThreadID, firstLine(msg))

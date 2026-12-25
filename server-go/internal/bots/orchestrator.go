@@ -125,8 +125,8 @@ type DispatchedRunInfo struct {
 // RoomHost decouples Orchestrator from server-go's concrete server/threads types.
 type RoomHost interface {
 	CreateRoomThread(ctx context.Context, title, model, workspaceID string) (string, error)
-	RenameThread(ctx context.Context, threadID, title string)
-	DeleteThread(ctx context.Context, threadID string)
+	RenameThread(ctx context.Context, threadID, title string) error
+	DeleteThread(ctx context.Context, threadID string) error
 	ThreadModel(ctx context.Context, threadID string) string
 	DefaultModel(ctx context.Context) string
 	IsGenerating(threadID string) bool
@@ -490,26 +490,44 @@ func (o *Orchestrator) CreateRoom(ctx context.Context, in CreateRoomInput) (*Bot
 		return nil, err
 	}
 
+	if err := insertRoom(ctx, db, threadID, title, desc, mode, maxTurns, budgetVal, resolved, reviewers); err != nil {
+		// Without its room the thread would stay in the list as an empty chat.
+		if derr := host.DeleteThread(context.WithoutCancel(ctx), threadID); derr != nil {
+			log.Printf("[Room] %s: thread of a room that was not created stays: %v", threadID, derr)
+		}
+		return nil, err
+	}
+	o.emitRoomChanged(ctx, threadID)
+	return o.GetRoom(ctx, threadID)
+}
+
+// insertRoom stores a room with all of its members, or nothing.
+func insertRoom(ctx context.Context, db *sql.DB, threadID, title, desc, mode string, maxTurns int, budget any, members []BotProfile, reviewers map[string]bool) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	now := nowISO()
-	_, err = db.ExecContext(ctx, `
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO bot_rooms (
 			thread_id, title, description, mode, lead_bot_id, max_consecutive_turns,
 			budget_usd, spent_usd, paused, pause_reason, active_goal_id, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, NULL, NULL, ?, ?)`,
-		threadID, title, desc, mode, nil, maxTurns, budgetVal, now, now,
-	)
-	if err != nil {
-		return nil, err
+		) VALUES (?, ?, ?, ?, NULL, ?, ?, 0, 0, NULL, NULL, ?, ?)`,
+		threadID, title, desc, mode, maxTurns, budget, now, now,
+	); err != nil {
+		return err
 	}
-	for _, b := range resolved {
+	for _, b := range members {
 		role := "member"
 		if reviewers[b.ID] {
 			role = "reviewer"
 		}
-		_, _ = db.ExecContext(ctx, `INSERT INTO bot_room_members (room_thread_id, bot_id, role, joined_at) VALUES (?, ?, ?, ?)`, threadID, b.ID, role, now)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO bot_room_members (room_thread_id, bot_id, role, joined_at) VALUES (?, ?, ?, ?)`, threadID, b.ID, role, now); err != nil {
+			return err
+		}
 	}
-	o.emitRoomChanged(ctx, threadID)
-	return o.GetRoom(ctx, threadID)
+	return tx.Commit()
 }
 
 // UpdateRoom patches room title, mode, limits, budget, lead, or pause state.
@@ -565,7 +583,9 @@ func (o *Orchestrator) UpdateRoom(ctx context.Context, threadID string, in Updat
 			}
 			v := lb.ID
 			leadID = &v
-			_, _ = o.AddMember(ctx, threadID, lb.ID, "lead")
+			if _, err := o.AddMember(ctx, threadID, lb.ID, "lead"); err != nil {
+				return nil, err
+			}
 		}
 	}
 	maxTurns := existing.MaxConsecutiveTurns
@@ -612,9 +632,10 @@ func (o *Orchestrator) UpdateRoom(ctx context.Context, threadID string, in Updat
 	if err != nil {
 		return nil, err
 	}
+	var renameErr error
 	if title != existing.Title {
 		if h := o.getHost(); h != nil {
-			h.RenameThread(ctx, threadID, title)
+			renameErr = h.RenameThread(ctx, threadID, title)
 		}
 	}
 	if paused {
@@ -623,6 +644,9 @@ func (o *Orchestrator) UpdateRoom(ctx context.Context, threadID string, in Updat
 		}
 	}
 	o.emitRoomChanged(ctx, threadID)
+	if renameErr != nil {
+		return nil, renameErr
+	}
 	return o.GetRoom(ctx, threadID)
 }
 
@@ -639,13 +663,17 @@ func (o *Orchestrator) DeleteRoom(ctx context.Context, threadID string, deleteTh
 	delete(o.floors, threadID)
 	o.mu.Unlock()
 	o.dropRoomLanes(ctx, threadID, "")
-	if _, err := db.ExecContext(ctx, `DELETE FROM bot_rooms WHERE thread_id = ?`, threadID); err != nil {
-		return err
-	}
+	// The thread first: if it can't be deleted the room is still there to
+	// delete again, not a chat left without its room.
 	if deleteThread {
 		if h := o.getHost(); h != nil {
-			h.DeleteThread(ctx, threadID)
+			if err := h.DeleteThread(ctx, threadID); err != nil {
+				return err
+			}
 		}
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM bot_rooms WHERE thread_id = ?`, threadID); err != nil {
+		return err
 	}
 	o.emitRoomChanged(ctx, threadID)
 	return nil
@@ -684,22 +712,36 @@ func (o *Orchestrator) AddMember(ctx context.Context, threadID, botIDOrSlug, rol
 	if role == "lead" && o.roomMode(ctx, threadID) == "group" {
 		role = "member"
 	}
+	// One transaction: a failure halfway must not leave a room with two
+	// leads, or with one its members don't show.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
 	now := nowISO()
 	var one int
-	err = db.QueryRowContext(ctx, `SELECT 1 FROM bot_room_members WHERE room_thread_id = ? AND bot_id = ?`, threadID, bot.ID).Scan(&one)
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM bot_room_members WHERE room_thread_id = ? AND bot_id = ?`, threadID, bot.ID).Scan(&one)
 	if err == nil {
-		_, err = db.ExecContext(ctx, `UPDATE bot_room_members SET role = ? WHERE room_thread_id = ? AND bot_id = ?`, role, threadID, bot.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE bot_room_members SET role = ? WHERE room_thread_id = ? AND bot_id = ?`, role, threadID, bot.ID)
 	} else {
-		_, err = db.ExecContext(ctx, `INSERT INTO bot_room_members (room_thread_id, bot_id, role, joined_at) VALUES (?, ?, ?, ?)`, threadID, bot.ID, role, now)
+		_, err = tx.ExecContext(ctx, `INSERT INTO bot_room_members (room_thread_id, bot_id, role, joined_at) VALUES (?, ?, ?, ?)`, threadID, bot.ID, role, now)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if role == "lead" {
-		_, _ = db.ExecContext(ctx, `UPDATE bot_room_members SET role = 'member' WHERE room_thread_id = ? AND bot_id != ? AND role = 'lead'`, threadID, bot.ID)
-		_, _ = db.ExecContext(ctx, `UPDATE bot_rooms SET lead_bot_id = ?, updated_at = ? WHERE thread_id = ?`, bot.ID, now, threadID)
+		if _, err = tx.ExecContext(ctx, `UPDATE bot_room_members SET role = 'member' WHERE room_thread_id = ? AND bot_id != ? AND role = 'lead'`, threadID, bot.ID); err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE bot_rooms SET lead_bot_id = ?, updated_at = ? WHERE thread_id = ?`, bot.ID, now, threadID)
+		}
 	} else {
-		_, _ = db.ExecContext(ctx, `UPDATE bot_rooms SET updated_at = ? WHERE thread_id = ?`, now, threadID)
+		_, err = tx.ExecContext(ctx, `UPDATE bot_rooms SET updated_at = ? WHERE thread_id = ?`, now, threadID)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		return nil, err
 	}
 	o.emitRoomChanged(ctx, threadID)
 	return o.GetRoom(ctx, threadID)
@@ -722,7 +764,14 @@ func (o *Orchestrator) RemoveMember(ctx context.Context, threadID, botIDOrSlug s
 	if b, _ := o.Registry.GetBot(ctx, botIDOrSlug); b != nil {
 		targetID = b.ID
 	}
-	_, _ = db.ExecContext(ctx, `DELETE FROM bot_room_members WHERE room_thread_id = ? AND bot_id = ?`, threadID, targetID)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM bot_room_members WHERE room_thread_id = ? AND bot_id = ?`, threadID, targetID); err != nil {
+		return nil, err
+	}
 	if room.LeadBotID != nil && *room.LeadBotID == targetID {
 		var next any
 		for _, m := range room.Members {
@@ -731,7 +780,12 @@ func (o *Orchestrator) RemoveMember(ctx context.Context, threadID, botIDOrSlug s
 				break
 			}
 		}
-		_, _ = db.ExecContext(ctx, `UPDATE bot_rooms SET lead_bot_id = ?, updated_at = ? WHERE thread_id = ?`, next, nowISO(), threadID)
+		if _, err := tx.ExecContext(ctx, `UPDATE bot_rooms SET lead_bot_id = ?, updated_at = ? WHERE thread_id = ?`, next, nowISO(), threadID); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	o.dropRoomLanes(ctx, threadID, targetID)
 	o.emitRoomChanged(ctx, threadID)
@@ -1436,5 +1490,7 @@ func (o *Orchestrator) recordRoomSpend(ctx context.Context, threadID string, cos
 	if err != nil {
 		return
 	}
-	_, _ = db.ExecContext(ctx, `UPDATE bot_rooms SET spent_usd = ROUND(spent_usd + ?, 4), updated_at = ? WHERE thread_id = ?`, costUsd, nowISO(), threadID)
+	if _, err := db.ExecContext(ctx, `UPDATE bot_rooms SET spent_usd = ROUND(spent_usd + ?, 4), updated_at = ? WHERE thread_id = ?`, costUsd, nowISO(), threadID); err != nil {
+		log.Printf("[Room] %s: $%.4f not added to the room's spend: %v", threadID, costUsd, err)
+	}
 }

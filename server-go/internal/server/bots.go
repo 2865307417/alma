@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -933,30 +934,49 @@ func (h *serverBotHost) CreateRoomThread(ctx context.Context, title, model, work
 	return h.s.createThreadForBots(ctx, title, model, meta)
 }
 
-func (h *serverBotHost) RenameThread(ctx context.Context, threadID, title string) {
+func (h *serverBotHost) RenameThread(ctx context.Context, threadID, title string) error {
 	h.s.openDB()
 	db := h.s.DB()
 	if db == nil {
-		return
+		return errors.New("Database not initialized")
 	}
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	_, _ = db.ExecContext(ctx, `UPDATE "chat_threads" SET "title" = ?, "updated_at" = ? WHERE "id" = ?`, title, now, threadID)
+	if _, err := db.ExecContext(ctx, `UPDATE "chat_threads" SET "title" = ?, "updated_at" = ? WHERE "id" = ?`, title, now, threadID); err != nil {
+		return err
+	}
 	if h.s.Threads != nil {
 		_ = h.s.Threads.Broadcast(ctx, "thread_updated", map[string]any{"id": threadID, "title": title}, nil)
 	}
+	return nil
 }
 
-func (h *serverBotHost) DeleteThread(ctx context.Context, threadID string) {
+// DeleteThread deletes a room's or a lane's thread with its messages. The
+// clients hear of it only once it is gone: told so when it is not, they drop
+// a chat that comes back at the next start.
+func (h *serverBotHost) DeleteThread(ctx context.Context, threadID string) error {
 	h.s.openDB()
 	db := h.s.DB()
 	if db == nil {
-		return
+		return errors.New("Database not initialized")
 	}
-	_, _ = db.ExecContext(ctx, `DELETE FROM "chat_messages" WHERE "thread_id" = ?`, threadID)
-	_, _ = db.ExecContext(ctx, `DELETE FROM "chat_threads" WHERE "id" = ?`, threadID)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM "chat_messages" WHERE "thread_id" = ?`, threadID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM "chat_threads" WHERE "id" = ?`, threadID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
 	if h.s.Threads != nil {
 		_ = h.s.Threads.Broadcast(ctx, "thread_deleted", map[string]any{"id": threadID}, nil)
 	}
+	return nil
 }
 
 func (h *serverBotHost) ThreadModel(ctx context.Context, threadID string) string {
