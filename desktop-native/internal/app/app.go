@@ -124,6 +124,7 @@ type App struct {
 	genSnapSeen  bool
 	titleShown   string                   // the window's title as last set (ux22_title.go)
 	awakeRelease func()                   // the hold on idle sleep while replies run (ux22_awake.go)
+	awakeAgents  ux22Agents               // the agents at work in this computer's herdr, for that hold
 	ux1Stops     map[string]*ux1StopState // a Stop in flight per thread (ux1_stop.go)
 	ux1TurnEnd   map[string]time.Time     // natural turn-end coyote guard per thread (ux1_stop.go)
 	ux1TypedAt   time.Time                // the composer's last edit (ux1_keys.go)
@@ -326,10 +327,7 @@ func (a *App) Close() {
 		a.cancel()
 	}
 	a.gb1StopTimer()
-	if a.awakeRelease != nil {
-		a.awakeRelease()
-		a.awakeRelease = nil
-	}
+	a.ux22AwakeClose()
 	for id := range a.rc.kids {
 		a.rc.kids[id].Close()
 	}
